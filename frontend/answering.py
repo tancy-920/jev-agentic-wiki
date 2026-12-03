@@ -19,6 +19,7 @@ from frontend.conversation import (
     TermConversationPlan,
 )
 from frontend.grounding_contract import SEMANTIC_CONTRACT
+from frontend.semantic_scope import ANSWER_FOCUS, FOCUS_REVIEW
 from jev_rag.agent.contracts import AnswerCoverageRequest, Claim, Draft, ProviderError
 from jev_rag.agent.efficient import compact_payload
 from jev_rag.agent.intent import RetrievalPlan
@@ -261,30 +262,58 @@ def adjacent_citation_context(citations, evidence, *, max_additions=2, max_total
 
 
 class ProductBudgetAdapter(CompatibleAdapter):
-    """Product Flash-only wire restriction; no model upgrade or paid fallback."""
+    """Bounded product model; preserve legacy Flash restriction, no paid fallback."""
+
+    _allowed_request_timeouts = frozenset({30, 60})
 
     def __init__(self, *args, product_request_timeout_seconds=30, **kwargs):
-        if type(product_request_timeout_seconds) is not int or product_request_timeout_seconds not in {30, 60}:
+        if (type(product_request_timeout_seconds) is not int
+                or product_request_timeout_seconds not in self._allowed_request_timeouts):
             raise ValueError("explicit product request timeout30 or60 required")
         super().__init__(*args, **kwargs)
         self.product_request_timeout_seconds = product_request_timeout_seconds
 
+    def _output_budget(self, native):
+        if self.config.provider == "sub2api-domestic":
+            return min(2048, self.config.max_output_tokens), "sub2api-flash-bounded2048-v1"
+        return (min(2048, self.config.max_output_tokens) if native else 2048,
+                "configured-single-model-bounded2048-native-v1" if native else "flash-only2048-v2")
+
     def complete(self, **kwargs):
-        if kwargs.get("model") != "deepseek-flash" or kwargs.get("tier") != "fast":
-            raise ValueError("product requires Flash model and fast tier")
-        cap = 2048
+        native = self.config.api_format == "anthropic_messages"
+        configured = self.config.uses_configured_product_model
+        expected = self.config.model if configured else "deepseek-flash"
+        if (configured and self.config.model != self.config.strong_model) or kwargs.get("model") != expected or kwargs.get("tier") != "fast":
+            raise ValueError("product requires configured single native model and fast tier" if native
+                             else "product requires configured Flash model and fast tier")
+        cap, budget_policy = self._output_budget(native)
         previous = self.config.max_output_tokens, self.config.timeout_seconds
         before = len(self.records)
         self.config.max_output_tokens = cap
         self.config.timeout_seconds = min(self.product_request_timeout_seconds, self.config.timeout_seconds)
         try:
+            if native and self._gate is not None:
+                from frontend.provider_schedule import root_gate, shared_native_schedule
+
+                schedule = shared_native_schedule(self._gate,
+                    interval=self.config.native_request_interval_seconds,
+                    starts_per_window=self.config.native_requests_per_minute)
+                with schedule.request(cancel_event=getattr(self._gate,"cancel_event",None),
+                                      closed_event=getattr(root_gate(self._gate),"_session_closed_event",None),
+                                      task=kwargs.get("task")) as timing:
+                    try:
+                        return super().complete(**kwargs)
+                    finally:
+                        if len(self.records) > before:
+                            self.records[-1]["product_gateway_schedule"] = timing
+                            schedule.observe(self.records[-1])
             return super().complete(**kwargs)
         finally:
             timeout = self.config.timeout_seconds
             self.config.max_output_tokens, self.config.timeout_seconds = previous
             if len(self.records) > before:
                 self.records[-1].update(max_output_tokens=cap,
-                    product_output_budget_policy="flash-only2048-v2",
+                    product_output_budget_policy=budget_policy,
                     request_timeout_seconds=timeout)
 
 
@@ -321,6 +350,20 @@ def cross_unit_citation_context(claims, evidence, *, max_additions=2, max_total=
         added = [identifier for _, _, identifier in sorted(scores)[:remaining]]
         output.append((list(dict.fromkeys([*unit.citations, *added])), added))
     return output
+
+CALL_BOUNDARY_GUIDANCE = (
+    " Name the exact call or API level for each input, output, and shape. Keep caller-supplied "
+    "arguments distinct from values derived or read inside the call. Keep each requirement attached "
+    "to the calling scenario where the source states it."
+)
+CALL_BOUNDARY_AUDIT = (
+    " For an API or dataflow claim, locate the exact declaration, call site, or prose defining "
+    "its boundary. A helper argument or internal projection does not prove an argument of its caller. "
+    "Check each shape or requirement at the named API level and preserve its triggering condition "
+    "in the claim's scope. Reject a moved parameter or a broadened condition even if the named tensors "
+    "and sizes occur elsewhere in the original."
+)
+
 
 CITATION_AUDIT_POLICY = {
     "version": "application-every-relation-citation-v2-grounded-derivations",
@@ -435,6 +478,14 @@ def required_question_parts(query):
     """Use the same literal mandatory parts in generation and both audits."""
     optional = optional_question_parts(query)
     return [part for part in original_question_parts(query) if part not in optional] or [query]
+
+
+def explicit_answer_scope(query):
+    """Only recognize a literal instruction restricting the requested answer."""
+    pattern = (r"^(?:(?:请)?(?:只|仅)(?:需)?(?:回答|说明|解释|给出|列出)|"
+               r"(?:please\s+)?(?:only\s+(?:answer|explain|give|state|list)|"
+               r"(?:answer|explain|give|state|list)\s+only)\b(?!\s+(?:if|when|unless)\b))")
+    return any(re.match(pattern, part, re.IGNORECASE) for part in original_question_parts(query))
 
 
 def comparison_navigation(query):
@@ -700,6 +751,7 @@ def application_judge_payload(requests):
                 "claim; reserve CONTRADICTED for an explicit source conflict. "
                 "Literal clause views are navigation aids, not certified atomic facts or evidence."
                 + RELATION_SUPPORT_POLICY + DERIVED_SUPPORT_POLICY + REASONING_AXIS_POLICY
+                + CALL_BOUNDARY_AUDIT
             )
             payload["state"]["requests"][f"q{index}"]["literal_clause_views"] = (
                 literal_clause_views(request.claim.text)
@@ -720,8 +772,10 @@ def application_judge_payload(requests):
             "complete-looking answer cannot pass if a stated value, configuration, relation "
             "or condition conflicts with its evidence. Preserve the original text rather "
             "than silently correcting it. Only a factually supported answer can pass "
-            "completeness; retain missing-requirement/off-topic checks independently."
+            "completeness; retain missing-requirement/off-topic checks independently. "
+            + FOCUS_REVIEW
             + RELATION_SUPPORT_POLICY + DERIVED_SUPPORT_POLICY + REASONING_AXIS_POLICY
+            + CALL_BOUNDARY_AUDIT
         )
         question["instructions"]["question"] = (
             "Does this actual complete answer directly address every essential requirement "
@@ -763,8 +817,8 @@ def application_judge_payload(requests):
             "dtype, hardware or total VRAM from a table that omits them."
         )
         question["criteria"] = {
-            "SUPPORTED": "Every factual detail has direct source support or a valid scoped derivation from cited premises AND every essential original requirement is answered on the requested relation axis.",
-            "NOT_SUPPORTED": "Any asserted detail lacks support, or an essential requirement is missing/off-topic; topic coverage alone cannot pass.",
+            "SUPPORTED": "All factual details have source support or a scoped derivation, all essential original requirements are answered, and all substantive assertions are within scope.",
+            "NOT_SUPPORTED": "Any asserted detail lacks support, an essential requirement is missing, or a substantive assertion is out of scope, even within a relevant unit.",
             "CONTRADICTED": "Any actual stated detail conflicts with the cited sources, including a value or configuration prohibited by the source; do not silently repair it.",
         }
     if len(requests) > 1 and all(r.task == "citation" for r in requests):
@@ -886,7 +940,7 @@ class FocusedAnswerPolicy(AnswerPolicy):
             "A dispatcher API is not proof of which kernel ran; a small prototype is not a full "
             "serving system. Attribute experiment numbers to their exact configuration; never "
             "extrapolate them to general speedups. No facts may be added after verification."
-        )
+        ) + CALL_BOUNDARY_GUIDANCE
 
     def snapshot(self, **kwargs):
         if kwargs:
@@ -1735,6 +1789,11 @@ class FocusedGenerator(CompatibleGenerator):
                 "unrequested concrete model/measurement details; preserve requested "
                 "assumptions and scope. Both independent checks still apply unchanged."
             )
+        strict_short_scope = (
+            single_object and focus is not None and focus.intent == "FACT_LOOKUP"
+            and not feedback and not workflow_scope and not source_excerpts_enabled
+            and not relation_audit_enabled and explicit_answer_scope(query)
+        )
         if product:
             instruction = product_generation_instruction(
                 cap=cap, unit_char_cap=unit_char_cap, root_example=root_example,
@@ -1743,7 +1802,14 @@ class FocusedGenerator(CompatibleGenerator):
                 workflow_scope=workflow_scope, answer_policy=self.answer_policy,
                 precision_context=precision_context, source_excerpts_enabled=source_excerpts_enabled,
                 source_spans_enabled=source_spans_enabled, relation_audit_enabled=relation_audit_enabled,
-                compact_contract=getattr(self, 'product_compact_contract', False))
+                compact_contract=strict_short_scope or getattr(self, 'product_compact_contract', False))
+            if strict_short_scope:
+                instruction = (
+                    "Answer only what the user explicitly requests. Use the question, not the source paragraph, "
+                    "as the outline. Give the requested conclusion and any requested explanation or essential "
+                    "qualification, then end the answer. Leave out other results in the same source sentence. "
+                    + instruction
+                )
         if named_units_enabled and cap == 2:
             instruction += (
                 " CLOSED UNIT SLOTS: units is an object with exactly U01 and U02, not an array. "
@@ -1972,6 +2038,8 @@ class FocusedGenerator(CompatibleGenerator):
             from frontend.dialogue_policy import GENERATION_STYLE
 
             instruction += GENERATION_STYLE
+        if product:
+            instruction += " " + ANSWER_FOCUS + "Omit out-of-scope assertions before returning the answer."
         output = self.adapter.complete(
             model=self.policy.model(task),
             task=task,
@@ -2041,6 +2109,8 @@ class FocusedGenerator(CompatibleGenerator):
         if product:
             record["product_generation_instruction_sha256"] = canonical_hash(instruction)
             record["product_generation_instruction_characters"] = len(instruction)
+            if strict_short_scope:
+                record["product_generation_contract"] = "explicit-scope-compact"
         if math_enabled:
             record["generation_numeric_calculations"] = numeric_calculations
         record["generation_wiki_hypotheses"] = {

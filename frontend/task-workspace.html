@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><!-- workspace-title --> · Jev Agentic Wiki</title>
+  <link rel="stylesheet" href="/design-system.css">
+  <link rel="stylesheet" href="/task-workspace.css">
+  <script src="/task-workspace.js" defer></script>
+  <script src="/workspace-agent.js" defer></script>
+</head>
+<body class="<!-- workspace-class -->" data-desktop-entry data-focus-tool>
+  <header class="masthead"><div><strong>Jev Agentic Wiki</strong><span><!-- workspace-title --></span><!-- workspace-search --><!-- workspace-navigation --></div></header>
+  <div class="workspace-frame">
+  <!-- workspace-sections -->
+  <main id="workspace-main">
+    <div id="notice" hidden>
+      <p id="error" role="alert"></p>
+      <button id="retry" type="button" hidden>重新读取任务</button>
+    </div>
+    <p id="connection" class="muted" role="status">正在检查本机工作台连接…</p>
+    <noscript>启用 JavaScript 后才能运行任务。请用本机浏览器打开工作台的启动链接。</noscript>
+    <form id="access" hidden>
+      <label for="access-token">本机访问码</label>
+      <p class="muted">换浏览器时，请打开终端打印的完整启动链接，或在这里输入链接中 # 后面的访问码。</p>
+      <input id="access-token" type="password" required autocomplete="off" maxlength="256">
+      <button class="primary">连接工作台</button>
+    </form>
+    <!-- agent-section -->
+    <!-- focused-workspace-heading -->
+    <div id="workspace-tools" data-hide-workspace-tools>
+    <!-- public-diagram-section -->
+    <!-- public-run-section -->
+    <!-- internal-graph-link -->
+    <section id="setup" data-hide-rehearsal>
+      <h2>离线演练</h2>
+      <p class="muted"><!-- workspace-mode --></p>
+      <form id="create">
+        <label for="goal">任务目标</label>
+        <!-- goal-input -->
+        <button class="primary" disabled>启动演练</button>
+      </form>
+    </section>
+    <section id="task" hidden>
+      <div class="task-head">
+        <div><h1>图解任务</h1><p class="muted" id="revision"></p></div>
+        <button id="new" type="button">新任务</button>
+      </div>
+      <p class="goal" id="current-goal"></p>
+      <div class="task-grid">
+        <section aria-labelledby="work-heading">
+          <h2 id="work-heading">当前状态</h2>
+          <p id="status" role="status"></p>
+          <p id="answer"></p>
+          <p id="drift" class="muted" hidden>来源版本已变化。请启动新任务。</p>
+          <div id="approval" class="decision" hidden>
+            <h3>确认生成草稿</h3>
+            <p id="proposal"></p>
+            <p class="muted">批准后继续本次离线演练。真实 API 调用为 0。</p>
+            <div class="actions">
+              <button id="approve" class="primary" type="button">批准并生成</button>
+              <button id="deny" type="button">拒绝</button>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="cancel" type="button" hidden>取消任务</button>
+            <button id="resume" type="button" hidden>继续任务</button>
+          </div>
+          <form id="revise" hidden>
+            <label for="new-goal">修订目标</label>
+            <!-- revised-goal-input -->
+            <button class="primary">提交修订</button>
+          </form>
+        </section>
+        <aside aria-labelledby="progress-heading">
+          <h2 id="progress-heading">任务进度</h2>
+          <ol id="steps"></ol>
+          <p id="budget" class="muted"></p>
+          <p class="muted">Origin 暂不可用。此演练导出 SVG。</p>
+        </aside>
+      </div>
+      <section id="outputs" hidden>
+        <h2>图解产物</h2>
+        <p class="muted">离线演练（MOCK），实际内容验收待完成。</p>
+        <div id="preview"></div>
+        <ul id="downloads"></ul>
+      </section>
+    </section>
+    <!-- acceptance-section -->
+    </div>
+  </main>
+  </div>
+</body>
+</html>

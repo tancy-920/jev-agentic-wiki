@@ -80,7 +80,7 @@ def test_real_manifest_graph_and_reading_entries_are_exported():
 def test_wiki_identity_and_dedicated_full_question_collection():
     html = (SITE / "assets/index.html").read_text(encoding="utf-8")
     js = (SITE / "assets/app.js").read_text(encoding="utf-8")
-    assert '<b>Wiki</b>' in html and '<b>Jev</b>' not in html
+    assert '<b>Jev Agentic Wiki</b>' in html
     assert '<select id="question"' not in html
     assert 'id="examples-view"' in html and 'id="browse-examples"' in html
     assert 'id="answer-view"' in html

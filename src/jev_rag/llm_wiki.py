@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jev_rag.io import sha256_file
 from jev_rag.schema import Chunk
+from jev_rag.technical_aliases import alias_match as alias_match
 
 MODES = ("llm_wiki", "llm_wiki_graph")
 
@@ -139,13 +140,6 @@ class ArticleStore:
                   if score[0] or (query_tokens & self.title_tokens[i]) - covered]
         ranked.sort(key=lambda item: (tuple(-n for n in item[0]), item[1]))
         return [self.pages[i] for _, i in ranked[:limit]]
-
-
-def alias_match(alias, query):
-    # Apply identifier boundaries to phrases/hyphenated aliases as well as words.
-    left = r"(?<![a-z0-9_])" if re.match(r"[a-zA-Z0-9_]", alias) else ""
-    right = r"(?![a-z0-9_])" if re.search(r"[a-zA-Z0-9_]$", alias) else ""
-    return bool(alias) and re.search(left + re.escape(alias.lower()) + right, query.lower()) is not None
 
 
 class ArticleRetriever:

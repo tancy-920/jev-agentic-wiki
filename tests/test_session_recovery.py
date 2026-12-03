@@ -102,3 +102,27 @@ def test_mock_backend_absence_requires_exclusive_bind(monkeypatch):
         )
     probe.bind.side_effect = OSError("MOCK occupied or denied")
     assert not session._backend_absent()
+
+
+@pytest.mark.parametrize("approved,origin,flag,expected", [
+    (True,"explicit_user_instruction",True,True),
+    (False,"explicit_user_instruction",True,False),
+    (True,"untrusted",True,False),
+    (True,"explicit_user_instruction","true",False),
+])
+def test_mock_persistent_time_cancellation_requires_explicit_preference(tmp_path, approved, origin, flag, expected):
+    write_json(tmp_path / "results/private/live_runtime_preferences.json",
+               dict(approved=approved, origin=origin, nonpeak_restriction_cancelled=flag))
+    assert session.time_restriction_cancelled(tmp_path) is expected
+
+
+def test_mock_new_session_inherits_time_cancellation_not_extra_credit(tmp_path, monkeypatch):
+    write_json(tmp_path / "results/private/live_runtime_preferences.json",
+               dict(approved=True, origin="explicit_user_instruction", nonpeak_restriction_cancelled=True))
+    monkeypatch.setattr(session, "_launch_grant", lambda *a: {"state": "MOCK"})
+    session.authorize_and_start(20, approved=True, workspace=tmp_path)
+    grants=list((tmp_path / "results/private/live_authorizations").glob("*.json"))
+    grant=json.loads(grants[0].read_text("utf8"))
+    assert grant["nonpeak_restriction_cancelled"] is True
+    assert "peak_override_date" not in grant
+    assert grant["max_calls"] == 20 and grant["answer_budget_jev_approved"] is False

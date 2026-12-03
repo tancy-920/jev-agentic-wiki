@@ -46,11 +46,12 @@ APPLICATION_DRAFT_POLICY = {
 
 def build_product_retriever(workspace, config):
     """Start whole-article Wiki without loading chunk embeddings or a reranker."""
+    from jev_rag.active_wiki import active_wiki_root
     from jev_rag.knowledge import KnowledgeStore, WikiRetriever
     from jev_rag.llm_wiki import ArticleStore, WikiProductRouter
 
     source_store = KnowledgeStore(workspace / config.paths.processed)
-    articles = ArticleStore(workspace / "knowledge/llm_wiki", source_store=source_store)
+    articles = ArticleStore(active_wiki_root(workspace), source_store=source_store)
 
     def original_rag():
         from jev_rag.retrieval import HybridRetriever

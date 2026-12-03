@@ -72,18 +72,19 @@ def source_navigation():
     st.subheader(page.title)
     st.caption("别名：" + " / ".join(page.aliases))
     st.write(page.guide)
-    article_root = ROOT / "knowledge/llm_wiki"
-    if (article_root / "manifest.json").exists():
-        from jev_rag.llm_wiki import ArticleStore
+    from jev_rag.active_wiki import active_wiki_root
+    from jev_rag.llm_wiki import ArticleStore
 
-        try:
+    try:
+        article_root = active_wiki_root(ROOT)
+        if (article_root / "manifest.json").exists():
             articles = ArticleStore(article_root, source_store=store)
             if selected in articles.pages:
                 st.markdown(articles.texts[selected])
                 st.download_button("下载完整 Markdown 词条", articles.texts[selected],
                                    file_name=selected + ".md", mime="text/markdown")
-        except (OSError, ValueError):
-            st.warning("完整词条与当前来源版本不一致，暂不显示；下方保留原文导航。")
+    except (OSError, ValueError):
+        st.warning("完整词条与当前来源版本不一致，暂不显示；下方保留原文导航。")
     st.caption("AI 编辑草稿与原文导航；不表示人工真值确认。回答仍须核对实际来源。")
     reading, connections, originals = st.tabs(["主题导读", "关联图谱", "原文来源"])
     with reading:

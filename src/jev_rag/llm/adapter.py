@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import RLock
 from time import perf_counter
@@ -21,7 +22,7 @@ from jev_rag.agent.verification import PartitionedDraft, VerificationPolicy, val
 from jev_rag.config import LLMConfig
 
 from .answering import AnswerPolicy
-from .diagnostics import failure_details, http_failure_details
+from .diagnostics import failure_details, gateway_request_ids, http_failure_details
 from .metrics import call_metrics
 from .policy import ModelPolicy
 from .structured import StructuredOutputPolicy, json_observation, parse_json
@@ -105,13 +106,14 @@ def strict_wire_schema(schema, *, preserve_bounds=False, string_bounds_as_patter
 
 
 class CompatibleAdapter:
-    """Stateless non-streaming OpenAI-format wire adapter; no SDK/vendor lock-in.
+    """Explicit non-streaming OpenAI/Anthropic wire adapter; no executable tools.
 
     No redirects, automatic retries, protocol fallback or executable generated tools/URLs.
     Failure records retain usage if returned; never retain credentials/full prompts.
     """
 
     schema_transport_version = "strict-required-minimal-v1"
+    _allowed_sub2api_reasoning_efforts = frozenset({None, "none", "low"})
 
     def _wire_schema(self, schema):
         return strict_wire_schema(schema, string_bounds_as_pattern=(
@@ -136,12 +138,32 @@ class CompatibleAdapter:
         ):
             raise ValueError("temperature requires finite0..2 and explicit DeepSeek chat none")
         self.sampling_temperature = sampling_temperature
+        if config.api_format == "anthropic_messages" and (
+            config.provider == "deepseek"
+            or structured_policy is None
+            or structured_policy.responses_format != "json_object"
+            or config.fast_reasoning_effort is not None
+            or config.strong_reasoning_effort is not None
+        ):
+            raise ValueError("native Messages requires explicit JSON-text policy and no vendor reasoning options")
         if transport is not None and not isinstance(transport, httpx.MockTransport):
             raise ValueError("injected transport must be an offline MockTransport")
+        if config.provider == "sub2api-domestic" and (
+            config.base_url.rstrip("/") != "https://sub2api.example.invalid"
+            or config.api_format != "responses"
+            or config.model != "deepseek-v4-flash"
+            or config.strong_model != config.model
+            or config.fast_reasoning_effort not in self._allowed_sub2api_reasoning_efforts
+            or config.strong_reasoning_effort not in self._allowed_sub2api_reasoning_efforts
+            or structured_policy is None
+            or structured_policy.responses_format != "json_object"
+        ):
+            raise ValueError("Sub2API requires its configured destination, Flash model and Responses JSON policy")
         self.config = config.model_copy(deep=True)
         self.source = "MOCK" if transport is not None else "LIVE"
         self._key = SecretStr(api_key)
         self._gate, self._transport = gate, transport
+        self._scoped_client = None
         self.records = []
         self.structured_policy = structured_policy or StructuredOutputPolicy()
         if not isinstance(self.structured_policy, StructuredOutputPolicy):
@@ -152,6 +174,47 @@ class CompatibleAdapter:
             or self.config.fast_reasoning_effort != "none" or self.config.strong_reasoning_effort != "none"
         ):
             raise ValueError("strict_function requires explicit DeepSeek beta chat and none effort")
+
+    @contextmanager
+    def connection_scope(self):
+        """Reuse a connection for a single caller's sequential, bounded run."""
+        if self._scoped_client is not None:
+            raise ValueError("model_connection_scope_already_open")
+        with self._client() as client:
+            self._scoped_client = client
+            try:
+                yield
+            finally:
+                self._scoped_client = None
+
+    def _client(self, **options):
+        return httpx.Client(transport=self._transport, timeout=self.config.timeout_seconds,
+                            follow_redirects=False, trust_env=False, **options)
+
+    def _post(self, url, *, headers, body, observe_headers, record):
+        client = self._scoped_client
+        if client is None:
+            with self._client(event_hooks={"response": [observe_headers]}) as client:
+                return client.post(url, headers=headers, json=body)
+
+        # Keep the transport, while each provider request stays stateless.
+        client.cookies.clear()
+        connects = {}
+
+        def trace(name, _info):
+            event, _, state = name.rpartition(".")
+            if event in {"connection.connect_tcp", "connection.start_tls"} and state == "started":
+                connects[event] = perf_counter()
+            elif event in connects and state == "complete":
+                record["connection_setup_ms"] = (record.get("connection_setup_ms") or 0) + (
+                    (perf_counter() - connects[event]) * 1000)
+            elif event.endswith("send_request_headers") and state == "started":
+                record["connection_reused"] = not connects
+
+        with client.stream("POST", url, headers=headers, json=body, extensions={"trace": trace}) as response:
+            observe_headers(response)
+            response.read()
+            return response
 
     def complete(
         self,
@@ -206,6 +269,7 @@ class CompatibleAdapter:
             "provider_status": None,
             "incomplete_reason": None,
             "reasoning_effort": effort,
+            "requested_max_output_tokens": self.config.max_output_tokens,
             "schema_transport_version": self.schema_transport_version if output_schema else None,
             "structured_output_policy": self.structured_policy.snapshot(),
         }
@@ -219,6 +283,10 @@ class CompatibleAdapter:
             record["schema_transport_version"] = "explicit-json-object-local-schema-v1"
         if output_schema and self.config.api_format == "chat_completions":
             record["schema_transport_version"] = "chat-json-object-local-schema-v1"
+        native = self.config.api_format == "anthropic_messages"
+        if native:
+            record.update(schema_transport_version="anthropic-messages-json-text-local-schema-v1",
+                          server_schema_enforced=False, executable_tools_enabled=False)
         if strict_function:
             record["schema_transport_version"] = "deepseek-beta-strict-arguments-only-v1"
             record["executable_tools_enabled"] = False
@@ -231,8 +299,19 @@ class CompatibleAdapter:
             record["http_status"] = response.status_code
             record["response_headers_latency_ms"] = (perf_counter() - started) * 1000
             record["response_phase"] = "reading_response_body"
+            if self.config.provider == "sub2api-domestic" and (identifiers := gateway_request_ids(response.headers)):
+                record["gateway_request_ids"] = identifiers
         try:
-            if self.config.api_format == "responses":
+            headers = {"Authorization": "Bearer " + self._key.get_secret_value()}
+            if native:
+                endpoint = "v1/messages"
+                system = instructions
+                if output_schema:
+                    system += "\nReturn only one complete JSON object matching this schema. No Markdown, tools or extra prose: " + json.dumps(output_schema, ensure_ascii=False)
+                body = {"model": model, "system": system, "max_tokens": self.config.max_output_tokens,
+                        "messages": [{"role": "user", "content": prompt}]}
+                headers["anthropic-version"] = "2023-06-01"
+            elif self.config.api_format == "responses":
                 endpoint = "responses"
                 body = {
                     "model": model,
@@ -240,6 +319,11 @@ class CompatibleAdapter:
                     "input": prompt,
                     "max_output_tokens": self.config.max_output_tokens,
                 }
+                if self.config.provider == "sub2api-domestic":
+                    body["store"] = False
+                    headers["x-openai-actor-authorization"] = "local-image-extension"
+                    if output_schema:
+                        body["input"] = "Return JSON.\n" + prompt
                 if effort is not None:
                     body["reasoning"] = {"effort": effort}
                 if output_schema:
@@ -297,24 +381,14 @@ class CompatibleAdapter:
                         body["messages"][0]["content"] += "\nReturn JSON matching: " + json.dumps(
                             output_schema
                         )
-            with httpx.Client(
-                transport=self._transport,
-                timeout=self.config.timeout_seconds,
-                follow_redirects=False,
-                trust_env=False,
-                event_hooks={"response": [observe_headers]},
-            ) as client:
-                response = client.post(
-                    self.config.base_url.rstrip("/") + "/" + endpoint,
-                    headers={"Authorization": "Bearer " + self._key.get_secret_value()},
-                    json=body,
-                )
-                record["http_status"] = response.status_code
-                record["response_phase"] = "body_received"
-                if response.is_error:
-                    record["http_failure_details"] = http_failure_details(response)
-                response.raise_for_status()
-                data = response.json()
+            response = self._post(self.config.base_url.rstrip("/") + "/" + endpoint, headers=headers,
+                                  body=body, observe_headers=observe_headers, record=record)
+            record["http_status"] = response.status_code
+            record["response_phase"] = "body_received"
+            if response.is_error:
+                record["http_failure_details"] = http_failure_details(response)
+            response.raise_for_status()
+            data = parse_json(response.text) if native else response.json()
             if not isinstance(data, dict):
                 raise ValueError("invalid response")
             if isinstance(data.get("model"), str):
@@ -331,10 +405,10 @@ class CompatibleAdapter:
             if isinstance(usage, dict):
                 responses = endpoint == "responses"
                 record["input_tokens"] = token_count(
-                    usage.get("input_tokens" if responses else "prompt_tokens")
+                    usage.get("input_tokens" if responses or native else "prompt_tokens")
                 )
                 record["output_tokens"] = token_count(
-                    usage.get("output_tokens" if responses else "completion_tokens")
+                    usage.get("output_tokens" if responses or native else "completion_tokens")
                 )
                 record["total_tokens"] = token_count(usage.get("total_tokens"))
                 details = usage.get(
@@ -348,16 +422,68 @@ class CompatibleAdapter:
                     if isinstance(details, dict)
                     else token_count(usage.get("prompt_cache_hit_tokens"))
                 )
+                if native:
+                    record["cached_input_tokens"] = token_count(usage.get("cache_read_input_tokens"))
+                    record["cache_creation_input_tokens"] = token_count(usage.get("cache_creation_input_tokens"))
                 record["reasoning_tokens"] = (
                     token_count(output_details.get("reasoning_tokens"))
                     if isinstance(output_details, dict)
                     else None
                 )
-                if record["total_tokens"] is None and all(
+                if (record["output_tokens"] is not None and record["reasoning_tokens"] is not None
+                        and record["output_tokens"] >= record["reasoning_tokens"]):
+                    record["non_reasoning_output_tokens"] = record["output_tokens"] - record["reasoning_tokens"]
+                if not native and record["total_tokens"] is None and all(
                     record[k] is not None for k in ("input_tokens", "output_tokens")
                 ):
                     record["total_tokens"] = record["input_tokens"] + record["output_tokens"]
-            if endpoint == "responses":
+            if native:
+                if data.get("stop_reason") == "max_tokens":
+                    record.update(failure_category="output_limit", incomplete_reason="max_output_tokens")
+                known_blocks = {"text", "thinking", "redacted_thinking", "tool_use", "server_tool_use"}
+                raw_blocks = data.get("content")
+                record["native_message_structure"] = {
+                    "type": data.get("type") if data.get("type") in {"message", "error"} else "other",
+                    "role": data.get("role") if data.get("role") in {"assistant", "user"} else "other",
+                    "stop_reason": data.get("stop_reason") if data.get("stop_reason") in {
+                        "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal"} else "other",
+                    "block_types": [b.get("type") if isinstance(b, dict) and b.get("type") in known_blocks else "other"
+                                    for b in raw_blocks] if isinstance(raw_blocks, list) else None,
+                }
+                if data.get("type") != "message" or data.get("role") != "assistant" or data.get("stop_reason") != "end_turn":
+                    raise ValueError("one completed native assistant message required")
+                record["native_stop_reason"] = data["stop_reason"]
+                blocks = raw_blocks
+                if not isinstance(blocks, list) or not blocks or any(
+                    not isinstance(b, dict) or b.get("type") not in {"text", "thinking", "redacted_thinking"}
+                    or (b.get("type") == "text" and not isinstance(b.get("text"), str))
+                    for b in blocks
+                ):
+                    raise ValueError("native text result required; no generated tool execution")
+                # Native thinking channels are not answer text, evidence or
+                # executable instructions. Discard them without logging content.
+                result = "".join(b["text"] for b in blocks if b["type"] == "text")
+                if output_schema and not isinstance(parse_json(result), dict):
+                    raise ValueError("native JSON object required")
+            elif endpoint == "responses":
+                output = data.get("output")
+                if isinstance(output, list):
+                    # Record response shape so a gateway can be diagnosed without retaining reasoning content.
+                    record["reasoning_item_count"] = sum(
+                        isinstance(item, dict) and item.get("type") == "reasoning" for item in output)
+                if record["output_tokens"] is not None:
+                    record["reported_output_over_limit"] = record["output_tokens"] > record["requested_max_output_tokens"]
+                if record.get("incomplete_reason") == "max_output_tokens":
+                    record["failure_category"] = "output_limit"
+                    if isinstance(output, list):
+                        messages = [item for item in output if isinstance(item, dict) and item.get("type") == "message"]
+                        parts = [part for item in messages if isinstance(item.get("content"), list)
+                                 for part in item["content"] if isinstance(part, dict)
+                                 and part.get("type") == "output_text" and isinstance(part.get("text"), str)]
+                        record["incomplete_output_shape"] = {
+                            "visible_text_characters": sum(len(part["text"]) for part in parts),
+                            "reasoning_item_count": record["reasoning_item_count"],
+                        }
                 if data.get("status") != "completed":
                     raise ValueError("incomplete response")
                 pieces = []
@@ -387,6 +513,11 @@ class CompatibleAdapter:
                     if not isinstance(choices, list) or len(choices) != 1:
                         raise ValueError("one strict result required")
                 choice = data["choices"][0]
+                finish = choice.get("finish_reason")
+                record["provider_finish_reason"] = finish if finish in {
+                    "stop", "length", "tool_calls", "content_filter", "function_call"} else "other"
+                if finish == "length":
+                    record.update(failure_category="output_limit", incomplete_reason="max_output_tokens")
                 if strict_function:
                     message = choice.get("message", {})
                     calls = message.get("tool_calls")
@@ -425,8 +556,12 @@ class CompatibleAdapter:
             AttributeError,
         ) as error:
             record["failure_details"] = failure_details(error)
+            record.setdefault("failure_category", "response_protocol")
             if isinstance(error, httpx.TimeoutException):
+                record["failure_category"] = "transport_timeout"
                 record["timeout_type"] = type(error).__name__
+            elif isinstance(error, httpx.HTTPError):
+                record["failure_category"] = "transport_or_http"
             record["error"] = "provider_response_failure"
             raise ProviderError("provider_response_failure") from None
         finally:

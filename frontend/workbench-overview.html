@@ -1,0 +1,47 @@
+<div id="workbench-overview" aria-label="工作台概览">
+  <div class="overview-metrics">
+    <button type="button" data-only-tasks data-workspace-section="public-run" data-task-filter="">
+      <!-- icon-archive -->
+      <span>当前图解任务<strong id="overview-task-count"><span class="agent-sr-only">正在读取</span></strong></span>
+    </button>
+    <a data-only-graphs href="/personal-graph/?view=library">
+      <!-- icon-graph -->
+      <span>已确认图谱<strong id="overview-graph-count"><span class="agent-sr-only">正在读取</span></strong></span>
+    </a>
+    <a data-only-graphs href="/personal-graph/?view=library&amp;focus=drafts">
+      <!-- icon-book -->
+      <span>待确认草稿<strong id="overview-draft-count"><span class="agent-sr-only">正在读取</span></strong></span>
+    </a>
+    <button type="button" data-only-tasks data-workspace-section="public-run" data-task-filter="delivered">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+      <span>已交付图解<strong id="overview-delivered-count"><span class="agent-sr-only">正在读取</span></strong></span>
+    </button>
+  </div>
+  <div class="overview-grid">
+    <section class="overview-panel" data-only-tasks aria-labelledby="recent-heading">
+      <div class="overview-heading">
+        <h2 id="recent-heading">最近图解任务</h2>
+        <button class="overview-action" type="button" data-workspace-section="public-run" data-task-filter="">查看全部 <!-- icon-arrow --></button>
+      </div>
+      <p id="overview-task-status" class="overview-message" role="status">正在读取任务…</p>
+      <ul id="overview-tasks" role="list"></ul>
+    </section>
+    <section class="overview-panel overview-tools" data-only-graphs aria-labelledby="quick-import-heading">
+        <h2 id="quick-import-heading">快速导入</h2>
+        <div class="overview-imports">
+          <a href="/personal-graph/?import=photo" class="overview-import">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 17 5-5 4 4 3-4 4 4"/></svg>
+            图片
+          </a>
+          <a href="/personal-graph/?import=pdf" class="overview-import" data-import-capability="pdf_import" hidden>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 17c2.2-2.8 3.1-5.8 3.2-6.7.4 2 1.9 4.4 4.4 5.3-2.3-.4-5.8.5-7.6 1.4Z"/></svg>
+            PDF
+          </a>
+          <a href="/personal-graph/?import=word" class="overview-import" data-import-capability="word_import" hidden>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 8 2 8 3-6 3 6 2-8"/></svg>
+            Word
+          </a>
+        </div>
+    </section>
+  </div>
+</div>

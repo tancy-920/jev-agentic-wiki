@@ -220,6 +220,49 @@ def test_complete_article_explorer_does_not_build_original_corpus(monkeypatch):
     assert any('没有匹配词条' in item.value for item in app.info)
 
 
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[1] / "data/processed/transformer_wiki_v13").is_dir(),
+    reason="Restore the verified original snapshots to run the Wiki publication integration test",
+)
+def test_complete_article_explorer_reads_publication_and_rollback(tmp_path, monkeypatch):
+    from shutil import copytree
+
+    from frontend import offline_knowledge
+    from frontend.demo_catalog import wiki_articles
+    from jev_rag.active_wiki import CATALOG, WikiPublication
+    from jev_rag.knowledge import KnowledgeStore
+    from jev_rag.llm_wiki import ArticleStore
+    from jev_rag.task_agent.wiki_changes import WikiChange
+    from scripts.task_wiki_maintenance_probe import AFTER, demo_change
+
+    root = Path(__file__).resolve().parents[1]
+    copytree(root / CATALOG, tmp_path / CATALOG)
+    sources = KnowledgeStore(root / "data/processed/transformer_wiki_v13")
+    store = ArticleStore(tmp_path / CATALOG, source_store=sources)
+    snapshot = {"manifest": store.manifest, "mechanisms": {}}
+    change = demo_change(snapshot, sources)
+    del change["articles"][0]["mechanism"]
+    publication = WikiPublication(tmp_path, sources)
+    candidate = publication.prepare(WikiChange.model_validate(change))
+    monkeypatch.setattr(offline_knowledge, "ROOT", tmp_path)
+    app = app_without_backend(monkeypatch)
+    app.query_params["topic"] = "causal-mask"
+    app.sidebar.radio[0].set_value("知识 Wiki").run()
+    assert app.session_state["atlas_selected"] == "causal-mask"
+    assert not any(AFTER in item.value for item in app.markdown)
+
+    head = publication.activate(candidate, expected_manifest_sha256=candidate.version.manifest_sha256)
+    app.run()
+    assert not app.exception and not app.error
+    assert any(AFTER in item.value for item in app.markdown)
+    assert AFTER not in next(row["text"] for row in wiki_articles() if row["id"] == "causal-mask")
+
+    publication.rollback(head, reason="MOCK restore base")
+    app.run()
+    assert not app.exception and not app.error
+    assert not any(AFTER in item.value for item in app.markdown)
+
+
 def test_browsing_cache_revalidates_changed_source_and_catalog(tmp_path, monkeypatch):
     import hashlib
     import json

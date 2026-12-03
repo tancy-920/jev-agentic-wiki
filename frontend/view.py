@@ -10,6 +10,60 @@ from jev_rag.schema import source_location
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def provider_state_message(state):
+    """Safe service/queue copy shared by live UI and offline regression."""
+    if not isinstance(state, dict):
+        return "正在准备资料。"
+    if state.get("blocked"):
+        reason = state.get("stop_reason")
+        message = {"http_429": "模型服务暂时限流，本会话已暂停请求。",
+                   "http_402": "模型服务拒绝了计费授权，请检查提供方账户或配额。",
+                   "http_401": "模型服务认证失败，请检查本地密钥配置。",
+                   "http_403": "模型服务拒绝访问，请检查账户权限。",
+                   "transport": "模型服务连接中断，本会话已暂停请求。"}.get(reason,
+                   "模型服务暂不可用，本会话已暂停请求。")
+        remaining = state.get("retry_after_seconds")
+        if type(remaining) is int and remaining > 0:
+            message += f" 服务建议至少等待 {remaining} 秒，再手动确认恢复。"
+        return message
+    if state.get("in_flight"):
+        return "正在生成回答。" if state.get("task") == "generation" else "正在处理问题或核验依据。"
+    if state.get("queued_requests"):
+        seconds = state.get("queue_wait_seconds")
+        return (f"正在排队，约 {seconds} 秒后可发送下一步请求；现在可以取消。"
+                if type(seconds) is int and seconds > 0 else "正在等待前一步完成；现在可以取消。")
+    return "正在准备资料。"
+
+
+def _physical_records(row):
+    records=[]
+    for name in ("llm_calls","jev_calls"):
+        values=row.get(name,[])
+        if isinstance(values,(list,tuple)):
+            records.extend(v for v in values if isinstance(v,dict))
+    return records
+
+
+def _http_diagnostic(record):
+    code=record.get("http_status")
+    if type(code) is not int or code < 400:
+        return None
+    reason, message = {
+        429:("provider_rate_limited","模型服务返回限流（HTTP 429），这次请求未得到答案，不是规划格式错误或资料缺失。"),
+        402:("provider_payment_required","模型服务拒绝计费授权（HTTP 402），请检查提供方账户或配额；不能仅据此断言余额已耗尽。"),
+        401:("provider_authentication_failed","模型服务认证失败（HTTP 401），请检查本地密钥配置。"),
+        403:("provider_access_denied","模型服务拒绝访问（HTTP 403），请检查账户权限。"),
+    }.get(code,("provider_request_rejected","模型服务拒绝了请求，请检查接口配置或服务状态。"))
+    if code >= 500:
+        reason,message="provider_unavailable","模型服务暂不可用（HTTP 5xx），不是知识库缺少资料。"
+    retry=(record.get("http_failure_details") or {}).get("retry_after_seconds")
+    result=dict(reason=reason,message=message,http_status=code,
+                next_step="确认提供方服务和配置恢复后，再手动恢复本会话；未自动重试或追加额度。")
+    if type(retry) is int and 0 <= retry <= 3600:
+        result["retry_after_seconds"]=retry
+    return result
+
+
 def failure_diagnostic(row):
     """Explain known stages without exposing prompts, provider bodies or credentials."""
     status = row.get("status")
@@ -29,14 +83,31 @@ def failure_diagnostic(row):
     }
     if status not in messages:
         return None
-    failures = [r for r in [*row.get("llm_calls", []), *row.get("jev_calls", [])]
-                if r.get("status") == "failed"]
-    stage = (failures[-1].get("failure_details") or {}).get("stage") if failures else None
+    records = _physical_records(row)
+    failures = [r for r in records if r.get("status") == "failed"]
+    latest_failure = failures[-1] if failures else {}
+    infrastructure = _http_diagnostic(latest_failure)
+    request_failure = status in {"application_failure", "planning_failure", "generation_failure",
+                                 "provider_failure", "rewrite_failure"}
+    if infrastructure and request_failure:
+        return infrastructure
+    if request_failure and latest_failure.get("failure_category") == "output_limit":
+        output = latest_failure.get("output_tokens")
+        reasoning = latest_failure.get("reasoning_tokens")
+        reasoning_only = type(output) is int and type(reasoning) is int and output == reasoning > 0
+        return {
+            "reason": "provider_output_limit",
+            "message": ("模型把本次输出额度全部用在推理上，未能给出可核验的结果。" if reasoning_only
+                        else "模型达到本次输出上限，返回内容不完整，无法完成核验。"),
+            "reasoning_only": reasoning_only,
+            "next_step": "保留失败记录。后续需用更短的请求或调整输出设置后复测。",
+        }
+    stage = (latest_failure.get("failure_details") or {}).get("stage")
     if stage == "transport_timeout":
         phase = {"generation_failure": "答案生成", "planning_failure": "检索规划",
                  "rewrite_failure": "补检索规划"}.get(status, "模型请求")
         message = f"{phase}请求超时，尚未得到可交付答案；未自动重试，不代表知识库缺少资料。"
-        transport_phase = failures[-1].get("response_phase")
+        transport_phase = latest_failure.get("response_phase")
         if transport_phase == "reading_response_body":
             message += " 已收到服务响应头，但等待完整正文超时。"
         elif transport_phase == "waiting_for_headers":
@@ -44,7 +115,7 @@ def failure_diagnostic(row):
     else:
         message = messages[status]
     malformed_decision = status == "provider_failure" and any(
-        r.get("status") == "invalid_decision" for r in row.get("llm_calls", [])
+        r.get("status") == "invalid_decision" for r in records
     )
     if malformed_decision:
         message = "模型已返回核验结果，但其结构或字段未通过校验，未交付答案；不是连接失败或证据不足。"
@@ -56,13 +127,13 @@ def failure_diagnostic(row):
             message = f"已有候选证据，但{stage}核验不够确定，未交付答案；不等于知识库没有相关内容。"
     if status == "generation_failure" and any(
         error.get("type") == "unit_count_exceeded"
-        for record in row.get("llm_calls", [])
+        for record in records
         for error in record.get("application_validation_errors", [])
     ):
         message = "答案生成或修复超过本轮回答单元限制，未进入最终核验。"
     if status == "generation_failure" and any(
         error.get("type") == "citation_not_retrieved"
-        for record in row.get("llm_calls", [])
+        for record in records
         for error in record.get("application_validation_errors", [])
     ):
         message = "已检索到资料，但生成答案使用了无效引用标识，未进入最终核验；不等于资料不足。"
@@ -71,8 +142,6 @@ def failure_diagnostic(row):
         "budget_exhausted": "结束当前授权后，可通过页面重新明确授权；不会自动追加额度。",
         "provider_failure": "请先检查服务连接；恢复后可继续提问。",
     }.get(status, "可以继续输入新的问题，失败记录会保留。")
-    if malformed_decision:
-        next_step = "可以继续提问；已记录核验格式错误供修复，无需将其当成网络故障或资料不足。"
     if malformed_decision:
         next_step = "可以继续提问；已保留具体格式错误供排查，不自动重试或放行答案。"
     elif stage == "transport_timeout":
@@ -91,6 +160,8 @@ def failure_diagnostic(row):
                 if detail["supplement_attempted"] else
                 "未确认的结论暂不展示；可补充具体使用场景，或查看引用词条进一步核对。"
             )
+    if infrastructure:
+        result["secondary_provider_failure"] = infrastructure
     return result
 
 

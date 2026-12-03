@@ -33,7 +33,7 @@ CASE_TOPICS = {
 }
 
 
-def wiki_articles():
+def wiki_articles(*, workspace=None):
     import hashlib
     import json
     from pathlib import Path
@@ -41,6 +41,10 @@ def wiki_articles():
     from frontend.citation_display import article_text
 
     root = Path(__file__).resolve().parents[1] / "knowledge/llm_wiki"
+    if workspace is not None:
+        from jev_rag.active_wiki import active_wiki_root
+
+        root = active_wiki_root(workspace)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     articles = []
     for entry in manifest["articles"]:

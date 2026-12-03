@@ -78,12 +78,19 @@ class LLMConfig(BaseModel):
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"
     strong_model: str = "deepseek-v4-pro"
-    api_format: Literal["responses", "chat_completions"] = "responses"
+    api_format: Literal["responses", "chat_completions", "anthropic_messages"] = "responses"
     timeout_seconds: float = Field(default=60.0, gt=0, le=120)
     max_output_tokens: int = Field(default=4096, ge=1)
     fast_reasoning_effort: Literal["none", "low", "high", "max"] | None = None
     strong_reasoning_effort: Literal["none", "low", "high", "max"] | None = None
     max_claims: int = Field(default=30, ge=1, le=30)
+    # Product-only native pacing; never sent as provider API parameters.
+    native_request_interval_seconds: float = Field(default=30.0, ge=0, le=300)
+    native_requests_per_minute: int = Field(default=2, ge=1, le=60, strict=True)
+
+    @property
+    def uses_configured_product_model(self) -> bool:
+        return self.api_format == "anthropic_messages" or self.provider == "sub2api-domestic"
 
     @model_validator(mode="after")
     def validate_endpoint(self):
@@ -140,3 +147,23 @@ class Config(BaseModel):
 
 def load_config(path: str | Path) -> Config:
     return Config.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
+def apply_chat_model_config(workspace: Path, config: Config) -> Config:
+    """Allow local provider changes without affecting any study configuration."""
+    path = workspace / ".local/chat-llm.yaml"
+    if not path.exists():
+        return config
+    patch = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(patch, dict) or set(patch) != {"llm", "structured_output"}:
+        raise ValueError("chat configuration must contain llm and structured_output")
+    allowed = {
+        "provider", "base_url", "model", "strong_model", "api_format",
+        "fast_reasoning_effort", "strong_reasoning_effort",
+    }
+    if not isinstance(patch["llm"], dict) or set(patch["llm"]) != allowed:
+        raise ValueError("chat configuration must specify exactly the provider and its model settings")
+    return config.model_copy(update={
+        "llm": LLMConfig.model_validate({**config.llm.model_dump(), **patch["llm"]}),
+        "structured_output": StructuredOutputPolicy.model_validate(patch["structured_output"]),
+    })

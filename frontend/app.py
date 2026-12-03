@@ -1,12 +1,40 @@
 """Research workspace with ten selectable offline examples and shared clean prose."""
 
+import os
 import re
 import sys
+from html import escape
 from pathlib import Path
 
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+def local_workspace_navigation():
+    if st.get_option("server.address") != "127.0.0.1":
+        return
+    if os.environ.get("JEV_PRIVATE_WORKSPACE") == "1":
+        workspace, wiki_chat, graph = "/", "/?view=wiki", "/personal-graph/"
+    elif os.environ.get("JEV_LOCAL_WORKSPACE_NAVIGATION") == "1":
+        from scripts.open_task_workspace import SHORTCUT, startup_link
+
+        workspace = startup_link(SHORTCUT)
+        if workspace:
+            base, code = workspace.split("#", 1)
+            wiki_chat = f"{base}?view=wiki#{code}"
+            graph = f"{base}personal-graph/#{code}"
+    else:
+        return
+    if workspace:
+        st.html(
+            '<nav class="workspace-nav wiki-workspace-nav" aria-label="Jev Agentic Wiki 模块">'
+            f'<a href="{escape(workspace)}" target="_self">任务工作台</a>'
+            f'<a href="{escape(wiki_chat)}" target="_self" aria-current="page">知识 Wiki</a>'
+            f'<a href="{escape(graph)}" target="_self">个人图谱</a></nav>'
+        )
+    else:
+        st.caption("任务工作台暂未连接。请重新打开 Jev 启动器。")
 
 
 def main():
@@ -18,11 +46,15 @@ def main():
     sidebar_brand()
     choices = ["实时对话", "离线模拟", "知识 Wiki", "资料库", "研究记录（实验回放）"]
     initial = {"simulate": "离线模拟", "replay": "研究记录（实验回放）", "wiki": "知识 Wiki", "library": "资料库"}.get(st.query_params.get("mode"), "实时对话")
+    if os.environ.get("JEV_PRIVATE_WORKSPACE") == "1":
+        choices = ["知识 Wiki"]
+        initial = "知识 Wiki"
     mode = st.sidebar.radio(
         "工作空间", choices, index=choices.index(initial),
         format_func={"实时对话": "研究对话", "离线模拟": "离线模拟 · 零 API", "知识 Wiki": "知识探索", "资料库": "资料库", "研究记录（实验回放）": "实验档案"}.get,
         label_visibility="collapsed",
     )
+    local_workspace_navigation()
     st.sidebar.markdown('<div class="workspace-footer">本地研究空间<br><span>Transformer · Papers · Code</span></div>', unsafe_allow_html=True)
     if mode == "离线模拟":
         from frontend.simulation import main as simulation_main

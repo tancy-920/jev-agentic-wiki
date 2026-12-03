@@ -12,7 +12,7 @@ from uuid import UUID
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jev_rag.config import load_config
+from jev_rag.config import apply_chat_model_config, load_config
 from jev_rag.evaluation.live_authorization import authorization_lock
 from jev_rag.evaluation.preflight import canonical_hash
 from jev_rag.io import sha256_file, write_json
@@ -81,6 +81,9 @@ def grant_binding(workspace, identifier, run_cap, acceptance_plan=None, phase=No
     verification_feedback_enabled = grant.get("verification_feedback_enabled", False)
     if type(verification_feedback_enabled) is not bool or (verification_feedback_enabled and acceptance_plan is not None):
         raise ValueError("explicit product-only feedback protocol required")
+    time_cancelled = grant.get("nonpeak_restriction_cancelled", False)
+    if type(time_cancelled) is not bool or (time_cancelled and acceptance_plan is not None):
+        raise ValueError("explicit product-only time preference required")
     peak_override_date = grant.get("peak_override_date")
     if peak_override_date is not None:
         from datetime import datetime, timedelta, timezone
@@ -148,6 +151,7 @@ def grant_binding(workspace, identifier, run_cap, acceptance_plan=None, phase=No
         "generation_source_refs_enabled": grant.get("generation_source_refs_enabled") is True,
         "product_request_timeout_seconds": product_timeout,
         "peak_override_date": peak_override_date,
+        "nonpeak_restriction_cancelled": time_cancelled,
         "verification_feedback_enabled": verification_feedback_enabled,
         **({"product_api_format": product_api_format} if product_api_format is not None else {}),
         **({"carry_forward": carry} if carry is not None else {}),
@@ -195,7 +199,8 @@ def main(argv=None):
 
     research_requested = bool(args.research_ranking or args.acceptance_plan or args.smoke_plan)
     config = (
-        load_config(ROOT / "configs/base.yaml") if research_requested else load_product_config(ROOT)
+        load_config(ROOT / "configs/base.yaml") if research_requested
+        else apply_chat_model_config(ROOT, load_product_config(ROOT))
     )
     config.llm.max_output_tokens = 2048
     config.agent.jev_mode = "live"
@@ -214,6 +219,8 @@ def main(argv=None):
     )
     if authorization.get("verification_feedback_enabled") and research_requested:
         raise ValueError("product feedback protocol cannot change research studies")
+    if authorization.get("nonpeak_restriction_cancelled") and research_requested:
+        raise ValueError("product time preference cannot change frozen research studies")
     if authorization.get("peak_override_date") and research_requested:
         raise ValueError("date-scoped product exception cannot change research studies")
     if authorization.get("product_api_format"):
@@ -303,7 +310,7 @@ def main(argv=None):
                 source_check=lambda: application_hash(ROOT),
                 jev_ready=rank_selection is not None,
                 allowed_variants=("A0", "A1") if research else ("A",),
-                enforce_nonpeak=True,
+                enforce_nonpeak=not authorization.get("nonpeak_restriction_cancelled", False),
                 acceptance_plan=acceptance,
                 submission_policy=submission_guard(acceptance[args.phase]) if acceptance else None,
                 binding={

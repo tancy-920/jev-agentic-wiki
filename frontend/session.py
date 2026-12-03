@@ -233,6 +233,17 @@ def _unresolved(workspace):
     return False
 
 
+def time_restriction_cancelled(workspace):
+    """Persistent explicit user preference; never grants requests or JEV access."""
+    try:
+        value = json.loads((workspace / "results/private/live_runtime_preferences.json").read_text("utf8"))
+        return (isinstance(value, dict) and value.get("approved") is True
+                and value.get("origin") == "explicit_user_instruction"
+                and value.get("nonpeak_restriction_cancelled") is True)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def _today_peak_override(workspace, now=None):
     try:
         value = json.loads(
@@ -293,7 +304,10 @@ def authorize_and_start(
             "generation_source_refs_enabled": True,
             "verification_feedback_enabled": True,
         }
-        daily_override = _today_peak_override(workspace)
+        if time_restriction_cancelled(workspace):
+            grant["nonpeak_restriction_cancelled"] = True
+            grant["approval_text"] += " 用户2026-11-03明确取消此前高峰时段限制；有限调用额度仍严格执行。"
+        daily_override = None if grant.get("nonpeak_restriction_cancelled") else _today_peak_override(workspace)
         if daily_override:
             grant["peak_override_date"] = daily_override
             grant["approval_text"] += (

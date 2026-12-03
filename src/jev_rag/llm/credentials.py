@@ -14,8 +14,12 @@ def load_credentials(workspace: Path, environment: dict, provider: str) -> Secre
     """
     if provider == "deepseek":
         names = ("DEEPSEEK_API_KEY", "LLM_API_KEY")
+    elif provider == "sub2api-domestic":
+        names = ("SUB2API_DOMESTIC_API_KEY",)
     elif provider == "jev":
         names = ("TYPESAFE_API_KEY", "JEV_API_KEY")
+    elif provider == "startlux":
+        names = ("STARTLUX_API_KEY",)
     else:
         names = ("LLM_API_KEY",)
     values = {}

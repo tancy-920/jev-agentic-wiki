@@ -38,7 +38,7 @@ def topic_cards():
 
 
 def sidebar_brand():
-    st.sidebar.markdown('''<div class="brand"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 9c5-2 10-1 14 2 4-3 9-4 14-2v23c-5-2-10-1-14 2-4-3-9-4-14-2Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 11v23" stroke="currentColor" stroke-width="1.5"/><text x="20" y="27" text-anchor="middle" fill="currentColor" font-size="15" font-family="Georgia,serif">W</text></svg></div><div><strong>Wiki</strong><small>Jev · Knowledge Atlas</small></div></div>''', unsafe_allow_html=True)
+    st.sidebar.markdown('''<div class="brand"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 9c5-2 10-1 14 2 4-3 9-4 14-2v23c-5-2-10-1-14 2-4-3-9-4-14-2Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 11v23" stroke="currentColor" stroke-width="1.5"/><text x="20" y="27" text-anchor="middle" fill="currentColor" font-size="15" font-family="Georgia,serif">W</text></svg></div><div><strong>Jev Agentic Wiki</strong></div></div>''', unsafe_allow_html=True)
 
 
 def source_badge(kind):

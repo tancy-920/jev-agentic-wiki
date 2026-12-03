@@ -55,6 +55,9 @@ class LocalClient:
     def result(self, request_id):
         return self.request("GET", f"/chat/{UUID(request_id)}")
 
+    def resume_provider(self):
+        return self.request("POST", "/provider/resume", payload={"approved": True})
+
     def close_session(self):
         return self.request("POST", "/session/close")
 

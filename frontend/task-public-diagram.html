@@ -1,0 +1,39 @@
+<section id="public-diagram" aria-labelledby="public-diagram-title" hidden>
+  <h1 id="public-diagram-title"><!-- public-title --></h1>
+  <ul class="creation-options" data-hide-creation-choices>
+    <li>
+      <div>
+        <h2>按问题做图解</h2>
+        <p>例如「LayerNorm 和 RMSNorm 是否都减均值？」</p>
+        <p class="muted">查找公开论文原文，生成并核验对比表。</p>
+      </div>
+      <button id="create-from-question" class="creation-action" type="button">输入问题</button>
+    </li>
+    <li>
+      <div>
+        <h2>上传文件做图谱</h2>
+        <p>例如把一章课堂笔记做成复习用的思维导图。</p>
+        <p class="muted">在本机识别照片、PDF 或 Word，保留原有层级供你校对。确认后可保存到个人图谱库、导出 PDF。</p>
+      </div>
+      <a class="creation-action" href="/personal-graph/" aria-label="进入个人图谱上传文件">去导入文件</a>
+    </li>
+  </ul>
+  <form id="public-question-form">
+    <label for="public-question-input">公开对比题</label>
+    <p class="muted" id="public-question-help">可写出论文标题或 Wiki 术语。请只输入可公开的内容。</p>
+    <textarea id="public-question-input" aria-describedby="public-question-help" rows="2" maxlength="600" required
+      placeholder="例如：根据 GLU Variants Improve Transformer，对比 GEGLU 和 ReGLU 的门控函数。"><!-- public-question-value --></textarea>
+    <button class="primary" type="submit">查找本机原文</button>
+  </form>
+  <p id="public-diagram-status" role="status"></p>
+  <section id="public-diagram-review" aria-labelledby="public-diagram-review-title" hidden>
+    <h2 id="public-diagram-review-title">核对原文摘录</h2>
+    <div id="public-diagram-sources"></div>
+    <p id="public-diagram-scope" class="muted"></p>
+    <button id="public-diagram-confirm" type="button" hidden></button>
+    <div id="public-diagram-plan" hidden>
+      <label for="public-diagram-plan-id">验收计划编号</label>
+      <input id="public-diagram-plan-id" readonly>
+    </div>
+  </section>
+</section>

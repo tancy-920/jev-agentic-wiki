@@ -1,0 +1,28 @@
+/* Scoped addition to the existing Wiki reading surface. */
+.diagram-reader{max-width:920px;margin:0 auto;padding:40px 28px 80px;line-height:1.75;background:var(--surface)}
+.diagram-reader h1{font-size:28px;font-weight:650;line-height:1.35;margin:0 0 14px;text-wrap:balance}
+.diagram-reader>p{color:var(--muted);max-width:72ch;margin:0 0 36px}
+.task-diagram{padding:32px 0 40px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.task-diagram h2{font-size:24px;font-weight:650;line-height:1.4;margin:0 0 10px;text-wrap:balance}
+.task-diagram h3{font-size:17px;margin:28px 0 8px;line-height:1.5}
+.task-diagram p,.task-diagram ul{margin:8px 0 14px;max-width:74ch}
+.task-diagram .diagram-status{font-weight:600;color:var(--accent);margin-bottom:4px}
+.task-diagram .diagram-provenance{font-size:14px;color:var(--muted);margin-top:0}
+.task-diagram figure{margin:20px 0 12px;max-width:100%;overflow-x:auto}
+.task-diagram picture{display:block}
+.task-diagram img{display:block;width:100%;height:auto;max-width:100%}
+.task-diagram figcaption{font-size:14px;color:var(--muted);margin-top:10px}
+.task-diagram .diagram-download{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600}
+.task-diagram .diagram-download:hover{color:var(--accent-hover)}
+.task-diagram details{padding:14px 0;border-bottom:1px solid var(--line)}
+.task-diagram summary{cursor:pointer;min-height:32px;font-weight:600;line-height:1.8}
+.task-diagram summary:hover{color:var(--accent)}
+.task-diagram .diagram-description{white-space:pre-line}
+.task-diagram blockquote{margin:8px 0 22px;color:var(--muted);font-size:14px;white-space:pre-wrap}
+.task-diagram .source-id{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.task-diagram .diagram-table{overflow-x:auto;max-width:100%;margin:18px 0}
+.task-diagram table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.task-diagram caption{text-align:left;color:var(--muted);margin-bottom:12px}
+.task-diagram th,.task-diagram td{text-align:left;vertical-align:top;padding:12px 10px;border-bottom:1px solid var(--line)}
+.task-diagram th{font-weight:600;color:var(--ink)}
+@media(max-width:600px){.diagram-reader{padding:24px 18px 48px}.diagram-reader h1{font-size:25px}.task-diagram{padding:26px 0 30px}.task-diagram h2{font-size:22px}.task-diagram img{min-width:320px}.task-diagram figure{margin-left:-8px;margin-right:-8px}.task-diagram th,.task-diagram td{padding:10px 8px}}

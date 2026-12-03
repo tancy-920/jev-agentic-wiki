@@ -16,7 +16,7 @@
         "transformer架构"
       ],
       "markdown_file": "transformer.md",
-      "sha256": "77eb13774b6eecf5c9bfbfb4bb2fd6f2c73320bc9c59d03a0c5200416d4ad265",
+      "sha256": "e04ebeebb5ccdb02310b764905a6e4f5c1e16b66dde72b8ac8eeaddeb8712940",
       "source_chunk_ids": [
         "paper-1706.03762:eee8b5a0bcc2:c8934-11426",
         "author-t2t-v1.2.0-transformer:3ceeacf80adf:c7610-9993",
@@ -183,7 +183,7 @@
         "sinusoidal positional encoding"
       ],
       "markdown_file": "position.md",
-      "sha256": "9af8fa413ee252cd0409a1fdb2ed710623f85ede978d6813639f69f67e6baf25",
+      "sha256": "4333cb1af40ac60abba6061d09a2b65c1a4e02e3d7faf85bf752064e687fce4a",
       "source_chunk_ids": [
         "paper-1706.03762:eee8b5a0bcc2:c14608-17145",
         "mygpt-model.py:e05006957de4:c14266-16158",
@@ -638,7 +638,7 @@
         "旋转位置编码"
       ],
       "markdown_file": "rope.md",
-      "sha256": "9263442d8a652a8a30976d25b3c68d742a51aa7312019b540127c086ba6f9acf",
+      "sha256": "d017887ff42b26ee6c10f14b570079d1cb6550e37905065cfeaffe98d7df9f1d",
       "source_chunk_ids": [
         "depth-2104.09864:abd4e80aae4d:c10919-13279",
         "depth-2104.09864:abd4e80aae4d:c14290-15871",
@@ -870,14 +870,16 @@
         "层归一化"
       ],
       "markdown_file": "layernorm.md",
-      "sha256": "f2906dabda4a2e103de85b3379dc1857b8ab4048ac692c0e767a9087af904e38",
+      "sha256": "7139eedb171d9f37bee5cb42c6d65a0c8b0a209e06d2d83fdc8ee1c37795d400",
       "source_chunk_ids": [
         "foundation-1607.06450:2e66a69eecc9:c5764-7454",
         "foundation-pytorch-normalization-2.11:fe394c3aea14:c1630-3907",
         "foundation-pytorch-normalization-2.11:fe394c3aea14:c3565-6055",
         "paper-1706.03762:eee8b5a0bcc2:c7110-8934",
         "depth-2002.04745:8e1c3e3564f6:c14586-15771",
-        "depth-2002.04745:8e1c3e3564f6:c4702-7341"
+        "depth-2002.04745:8e1c3e3564f6:c4702-7341",
+        "foundation-pytorch-batchnorm-2.11:46b3c108a19d:c9509-12131",
+        "foundation-pytorch-batchnorm-2.11:46b3c108a19d:c11899-14252"
       ],
       "related": [
         "batchnorm",
@@ -1002,7 +1004,7 @@
         "BERT mask"
       ],
       "markdown_file": "bert-mlm.md",
-      "sha256": "a8f0edff6ba39abf1350aaa3c501301e443aaef1b089433c345730b11f4bbf55",
+      "sha256": "805e9da2b856c98c58cc1aea0656ed96a53da1f4e1d4b1b6f8ae6421b7a105ff",
       "source_chunk_ids": [
         "paper-1810.04805:6bb076ca96de:c14307-16636",
         "paper-1810.04805:6bb076ca96de:c0-2284",
@@ -1026,7 +1028,7 @@
         "T5相对位置"
       ],
       "markdown_file": "alibi.md",
-      "sha256": "d69e8429598eccc6d06bc2b5646f071100793af2ad0146f387b0a03c4b0e214f",
+      "sha256": "bddf59b9b58400d696cef5230b7ef7cd316b8e915bbf6ff97f7de7f670ae1ebb",
       "source_chunk_ids": [
         "foundation-2108.12409:cf6a3d07cc4d:c15367-17283",
         "foundation-2108.12409:cf6a3d07cc4d:c16996-18966",

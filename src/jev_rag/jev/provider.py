@@ -225,6 +225,7 @@ def choice_payload(requests):
 
 class JevDecisions:
     payload_builder = staticmethod(choice_payload)
+    provider_name = "jev"
 
     def __init__(self, config: JevConfig, *, api_key="", gate=None, transport=None):
         if transport is not None and not isinstance(transport, httpx.MockTransport):
@@ -247,8 +248,14 @@ class JevDecisions:
             decisions.extend(self._send(requests[offset : offset + size]))
         return decisions
 
+    def request_body(self, requests):
+        return {"model": self.config.model, **self.payload_builder(requests)}
+
+    def validate_response(self, _data):
+        """Optionally validate provider-specific response metadata."""
+
     def _send(self, requests):
-        payload = self.payload_builder(requests)
+        payload = self.request_body(requests)
         questions = payload["questions"]
         if self.source == "LIVE":
             if not isinstance(self._gate, LiveGate) or not self._key.get_secret_value():
@@ -256,7 +263,7 @@ class JevDecisions:
             self._gate.consume()
         record = {
             "mode": self.source,
-            "provider": "jev",
+            "provider": self.provider_name,
             "model": self.config.model,
             "returned_model": None,
             "task": requests[0].task,
@@ -282,7 +289,7 @@ class JevDecisions:
                 response = client.post(
                     self.config.endpoint,
                     headers={"Authorization": "Bearer " + self._key.get_secret_value()},
-                    json={"model": self.config.model, **payload},
+                    json=payload,
                 )
                 record["http_status"] = response.status_code
                 if response.is_error:
@@ -296,6 +303,7 @@ class JevDecisions:
                 record["output_tokens"] = token_count(usage.get("output_tokens"))
             if isinstance(data.get("model"), str):
                 record["returned_model"] = data["model"]
+            self.validate_response(data)
             answers = data["answers"]
             if not isinstance(answers, dict) or set(answers) != set(questions):
                 raise ValueError("response question IDs mismatch")
@@ -307,9 +315,9 @@ class JevDecisions:
             record["status"] = "completed"
             return decisions
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
-            record["error"] = "jev_response_failure"
+            record["error"] = self.provider_name + "_response_failure"
             record["error_type"] = type(error).__name__
             record["failure_details"] = failure_details(error)
-            raise ProviderError("jev_response_failure") from None
+            raise ProviderError(record["error"]) from None
         finally:
             record["latency_ms"] = (perf_counter() - started) * 1000

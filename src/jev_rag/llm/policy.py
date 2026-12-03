@@ -36,6 +36,8 @@ class ModelPolicy:
             raise ValueError("unknown model task")
         if self.config.model == self.config.strong_model == "deepseek-flash":
             return ModelTier.FAST
+        if self.config.uses_configured_product_model and self.config.model == self.config.strong_model:
+            return ModelTier.FAST
         if task in {"generation", "reasoning"} and (
             self.profile.complex_multi_hop or self.profile.hard_conflicting_evidence
         ):
@@ -54,6 +56,10 @@ class ModelPolicy:
             "profile": self.profile.model_dump(),
             "rule": ("all tasks=Flash fast; complexity does not upgrade model"
                      if self.config.model == self.config.strong_model == "deepseek-flash"
+                     else "all tasks=configured single native model; no model escalation"
+                     if self.config.api_format == "anthropic_messages" and self.config.model == self.config.strong_model
+                     else "all tasks=configured Sub2API Flash; no model escalation"
+                     if self.config.provider == "sub2api-domestic" and self.config.model == self.config.strong_model
                      else "rewrite/summary/decision=fast; complex generation/reasoning=strong"),
         }
         values["hash"] = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()

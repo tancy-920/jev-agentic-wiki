@@ -2,9 +2,12 @@
 
 import json
 from html import escape
+from pathlib import Path
 
 from frontend.demo_catalog import CASE_TOPICS, search_articles, wiki_articles
 from frontend.ui_icons import icon
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def choose_topic(identifier):
@@ -17,7 +20,7 @@ def choose_topic(identifier):
 def browser():
     import streamlit as st
 
-    articles = wiki_articles()
+    articles = wiki_articles(workspace=ROOT)
     by_id = {a['id']: a for a in articles}
     st.subheader('探索 Wiki 与关联图谱')
     query = st.text_input('搜索知识库', placeholder='输入关键词，例如 KV Cache、GQA、归一化',
@@ -60,7 +63,7 @@ def browser():
 def related_entries(case_id, key):
     import streamlit as st
 
-    by_id = {a['id']: a for a in wiki_articles()}
+    by_id = {a['id']: a for a in wiki_articles(workspace=ROOT)}
     st.markdown('**继续探索相关 Wiki →**')
     for identifier in CASE_TOPICS[case_id]:
         st.button(by_id[identifier]['title'] + ' ↗', key=f'wiki_entry_{key}_{identifier}',
@@ -84,7 +87,7 @@ def atlas():
     import streamlit as st
 
     try:
-        articles = wiki_articles()
+        articles = wiki_articles(workspace=ROOT)
     except (OSError, ValueError, KeyError):
         st.error('本地词条缺失或版本校验失败，请检查知识库文件。')
         return

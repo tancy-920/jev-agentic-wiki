@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from jev_rag.io import read_jsonl, sha256_file
 from jev_rag.schema import Chunk
+from jev_rag.technical_aliases import alias_match
 
 KNOWLEDGE_MODES = ("source", "wiki", "wiki_graph")
 
@@ -198,16 +199,15 @@ class KnowledgeStore:
             if texts[chunk.identity][chunk.start_char : chunk.end_char] != chunk.text:
                 raise ValueError("chunk differs from its exact source span")
 
-    def search(self, query, limit=5, *, correct_aliases=True):
+    def search(self, query, limit=5, *, correct_aliases=True, exact_aliases=False):
         if not 1 <= limit <= 8 or not query.strip() or len(query) > 6000:
             raise ValueError("bounded Wiki search required")
         if correct_aliases:
             query, _ = self.resolve_aliases(query)
         tokens = self._navigation_tokens(query)
         exact, partial = [], []
-        lowered = query.lower()
         for page in self.pages.values():
-            alias_matches = {a.lower() for a in page.aliases if self._alias_matches(a, lowered)}
+            alias_matches = {a.lower() for a in page.aliases if self._alias_matches(a, query)}
             headings = self._navigation_tokens(" ".join([page.title, *page.aliases]))
             overlap = tokens & headings
             if not alias_matches and not overlap:
@@ -219,7 +219,7 @@ class KnowledgeStore:
             score = (max(map(len, alias_matches), default=0),
                      len(overlap) / max(1, len(headings)))
             (exact if alias_matches else partial).append((score, page.page_id))
-        ranked = exact or partial
+        ranked = exact if exact_aliases else exact or partial
         ranked.sort(key=lambda pair: (-pair[0][0], -pair[0][1], pair[1]))
         return [self.pages[i] for _, i in ranked[:limit]]
 
@@ -267,8 +267,8 @@ class KnowledgeStore:
         if re.fullmatch(r"[\u4e00-\u9fff]", lowered):
             return lowered == query.strip()
         if re.fullmatch(r"[a-z0-9_]+", lowered):
-            return re.search(rf"(?<![a-z0-9_]){re.escape(lowered)}(?![a-z0-9_])", query) is not None
-        return lowered in query
+            return alias_match(alias, query)
+        return lowered in query.lower()
 
     def neighbors(self, page_ids, *, max_hops=1, limit=5):
         if not 0 <= max_hops <= 2 or not 1 <= limit <= 20 or len(page_ids) > 5:

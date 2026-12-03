@@ -14,6 +14,26 @@ Representative papers include *Attention Is All You Need*, *BERT*, *Exploring th
 
 [Try it — no installation required](https://tancy-920.github.io/jev-agentic-wiki/) · [Reproduction guide](experiments/wiki_graph_value/README.md) · [MIT License](LICENSE) · [Publication contents](PUBLICATION.md)
 
+## Local workspaces
+
+- **Task Workbench** organizes diagram tasks with source previews, saved results and desktop/mobile SVG views.
+- **Knowledge Wiki** provides a dedicated conversation entry and links to the complete articles.
+- **Personal Graph** imports local material for review, saves confirmed graphs and exports them to PDF. Automatic recognition requires the appropriate local importer.
+
+Install the workspace dependencies with `python -m pip install -e ".[agent,workspace]"`. Then restore the verified originals using the instructions below and run:
+
+```bash
+python scripts/run_task_workspace.py --diagram-pilot --with-personal-graph
+```
+
+Open the complete loopback URL printed in the terminal. To enable the full-article browser linked from the workspaces, run this in a second terminal:
+
+```bash
+python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8502 --server.baseUrlPath jev-wiki
+```
+
+This release includes the workspace code and marked offline rehearsals. Live workspace model access requires a separately configured gateway and approved local setup. GitHub Pages hosts the static Wiki demo.
+
 ## Results at a glance
 
 The table highlights measured benefits from two experiments. Scope and other comparison results are discussed in Limitations below.
@@ -123,6 +143,10 @@ The helper validates every original snapshot and the published normalized spans 
 Copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
 
 The Wiki path does not need neural retrieval weights. The source-RAG option additionally needs the pinned embedding/reranking models. Install the experiment's `requirements-retrieval.txt` and cache its two pinned models, then run `python scripts/prepare_local_workspace.py --build-source-index --device cpu` (or `cuda`). This builds a new index and rebinds the current local article manifest to its descriptor; it never rewrites the frozen experimental artifact. New local indexes/timings are not historical benchmark runs. Never commit `.env.local`, session authorization files, generated indexes or weights.
+
+The live application's **conversation memory** panel lets you inspect and clear remembered user conditions, corrections and unresolved questions. Recent context is bounded to 32 turns, with up to six relevant messages per request; a separate bounded task memory retains attributed user wording beyond that window. Previous answers and memory are not technical evidence. Clearing context prevents future reuse, including after a controlled backend restart; it does not delete chat displays or reproducibility receipts.
+
+You can explicitly save communication preferences (detail, explanation order, follow-up questions and encouragement) for later local sessions. These choices are stored in ignored `.local/chat-preferences.json`, shared by this local workspace rather than a user account. They are not inferred personal profiles. View, change or clear them in the same panel. A current instruction overrides older preferences. **Temporary conversation** skips reading and accumulating conversation/task memory and saved preferences; API receipts and displayed messages are still retained. Memory management itself makes no model requests. No cross-device synchronization or automatic free-text long-term memory is provided.
 
 ## Build the static demo
 

@@ -33,7 +33,7 @@ def select_budget(query, evidence, *, intent=None, provider=None, force_deep=Fal
         return trace
     request = DecisionRequest(task="answer_budget", query=query,
                               candidates=["LIGHT", "STANDARD", "DEEP"], evidence=list(evidence)[:3])
-    trace["provider"] = "jev"
+    trace["provider"] = getattr(provider, "provider_name", "jev")
     try:
         prediction = Decision.model_validate(provider.decide(request))
         trace["prediction"] = prediction.model_dump()

@@ -1,6 +1,7 @@
 """Bounded failure categories; never serialize error messages, requests or causes."""
 
 import hashlib
+import re
 import socket
 import ssl
 
@@ -8,6 +9,16 @@ import httpx
 from pydantic import ValidationError
 
 VERSION = "safe-failure-categories-v1"
+
+
+def gateway_request_ids(headers):
+    """Keep only UUID-shaped gateway correlation IDs for log lookup."""
+    identifiers = {}
+    for name in ("x-request-id", "x-client-request-id"):
+        value = headers.get(name, "")
+        if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value, re.I):
+            identifiers[name] = value
+    return identifiers
 
 
 def http_failure_details(response):
@@ -37,9 +48,32 @@ def http_failure_details(response):
             "overloaded",
             "rate limit",
             "invalid api key",
+            "insufficient balance",
+            "insufficient account balance",
+            "insufficient quota",
+            "no available accounts",
+            "model not found",
+            "model is not supported",
+            "response_format type is unavailable",
+            "reasoning_content",
+            "upstream request failed",
         )
         if phrase.encode("ascii") in body
     ]
+    if result["content_kind"] == "json" and len(content) <= 8192:
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        details = payload.get("error", payload) if isinstance(payload, dict) else None
+        if isinstance(details, dict):
+            known = {"invalid_request_error", "invalid_api_key", "insufficient_balance", "insufficient_quota",
+                     "model_not_found", "rate_limit_error", "upstream_error", "invalid_argument",
+                     "authentication_error", "billing_error", "overloaded_error"}
+            for field in ("type", "code"):
+                value = details.get(field)
+                if isinstance(value, str) and value.lower() in known:
+                    result[f"error_{field}"] = value.lower()
     retry = response.headers.get("retry-after", "")
     if retry.isascii() and retry.isdigit() and len(retry) <= 5 and int(retry) <= 86400:
         result["retry_after_seconds"] = int(retry)

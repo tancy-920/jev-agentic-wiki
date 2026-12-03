@@ -1,0 +1,47 @@
+<details id="public-run" hidden>
+  <summary>已保存任务</summary>
+  <section id="public-run-detail" aria-label="任务详情" hidden>
+    <div class="public-run-selection">
+      <p id="public-run-status" role="status" tabindex="-1"></p>
+      <button id="public-run-back" type="button" hidden>返回对话</button>
+    </div>
+    <p id="public-run-goal" class="goal"></p>
+    <nav id="public-run-reprepared" aria-label="关联任务" hidden></nav>
+    <div id="public-run-sources" class="public-sources"></div>
+    <p class="muted" id="public-run-usage"></p>
+    <div class="actions">
+      <button id="public-run-start" class="primary" type="button" hidden>生成图解</button>
+      <button id="public-run-stop" type="button" hidden>停止任务</button>
+      <button id="public-run-continuation" type="button" hidden>查看续核计划</button>
+      <button id="public-run-reprepare" type="button" hidden>用原题重新准备</button>
+    </div>
+    <div id="public-run-preview"></div>
+    <div id="public-run-downloads" class="actions"></div>
+  </section>
+  <div class="public-task-filters">
+    <div>
+      <label for="public-run-search">搜索题目</label>
+      <input id="public-run-search" type="search" maxlength="600" autocomplete="off" class="public-run-input">
+    </div>
+    <div>
+      <label for="public-run-filter">任务状态</label>
+      <select id="public-run-filter"><option value="">全部状态</option></select>
+    </div>
+    <button id="public-run-refresh" type="button">刷新任务列表</button>
+  </div>
+  <p id="public-run-list-status" class="muted" role="status"></p>
+  <label><input id="public-run-history" type="checkbox"> 显示历史尝试</label>
+  <ul id="public-run-list" aria-label="已保存的图解任务" role="list"></ul>
+  <details class="public-run-advanced">
+    <summary>按计划编号打开</summary>
+    <form id="public-run-lookup">
+      <label for="public-run-bundle">验收计划编号</label>
+      <div class="public-run-field">
+        <input id="public-run-bundle" required maxlength="36" autocomplete="off" spellcheck="false"
+          class="public-run-input" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}">
+        <button type="submit">查看任务</button>
+      </div>
+    </form>
+  </details>
+  <!-- task-tool-links -->
+</details>

@@ -1,3 +1,4 @@
+# Portable public default; historical experiment configurations remain frozen.
 seed: 42
 paths:
   raw: data/processed/transformer_wiki_v13/snapshots
@@ -43,7 +44,7 @@ llm:
   strong_model: deepseek-flash
   api_format: chat_completions
   timeout_seconds: 120
-  max_output_tokens: 4096
+  max_output_tokens: 2048
   fast_reasoning_effort: none
   strong_reasoning_effort: none
   max_claims: 4

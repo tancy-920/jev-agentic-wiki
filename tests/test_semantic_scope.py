@@ -5,14 +5,45 @@ from itertools import product
 import httpx
 import pytest
 
+from frontend.answering import application_judge_payload
 from frontend.arithmetic_witnesses import arithmetic_witnesses
 from frontend.backend import ApplicationLLMDecisions
-from frontend.semantic_scope import CHECKS, validate_checks
+from frontend.semantic_scope import (
+    CHECKS,
+    FOCUS_REVIEW,
+    compact_whole_answer_payload,
+    validate_checks,
+)
 from jev_rag.agent.contracts import AnswerCoverageRequest, Claim, DecisionRequest, ProviderError
 from jev_rag.config import LLMConfig
 from jev_rag.llm.adapter import CompatibleAdapter
 from jev_rag.llm.policy import ModelPolicy
 from jev_rag.schema import Chunk
+
+
+@pytest.mark.parametrize("wire", ["ordinary", "compact", "premise_spans"])
+def test_whole_answer_focus_checks_assertions_inside_one_unit(wire):
+    evidence = Chunk(paper_id="MOCK", chunk_id="MOCK-scope", title="MOCK", authors=[], year=2024,
+                     text="Enabling the fuse prevents an overload but adds weight.", token_count=10, source_url="")
+    claim = Claim(text="The fuse prevents an overload, but it adds weight.", citations=[evidence.chunk_id])
+    common = dict(task="citation", query="Only describe the effect on overload.", claim=claim, evidence=[evidence],
+                  candidates=["SUPPORTED", "NOT_SUPPORTED", "CONTRADICTED"])
+    whole = AnswerCoverageRequest(**common, answer_claims=[claim])
+    if wire == "premise_spans":
+        config = LLMConfig()
+        judge = ApplicationLLMDecisions(CompatibleAdapter(config), ModelPolicy(config), strong_completion=True,
+            verification_feedback_enabled=True, verification_evidence_audit=True, verification_premise_spans=True)
+        payload = judge.payload_builder([whole])
+    else:
+        payload = application_judge_payload([whole])
+        if wire == "compact":
+            payload = compact_whole_answer_payload(payload)
+    instructions = payload["questions"]["q0"]["instructions"]
+    assert "clauses individually" in FOCUS_REVIEW
+    assert FOCUS_REVIEW in instructions["policy"]
+    assert payload["state"]["requests"]["q0"]["answer_claims"][0]["text"] == claim.text
+    source_only = application_judge_payload([DecisionRequest(**common)])
+    assert FOCUS_REVIEW not in source_only["questions"]["q0"]["instructions"]["policy"]
 
 
 def test_local_arithmetic_witnesses_really_preserve_target_and_aggregate():

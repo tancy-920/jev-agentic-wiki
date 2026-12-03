@@ -26,6 +26,13 @@ VARIANT_LABELS = {
 
 STYLE_LABELS = {"balanced": "标准解释", "beginner": "入门解释", "technical": "技术细节"}
 
+
+def session_model_caption(health):
+    model = health.get("llm_model")
+    if isinstance(model, str) and model.strip():
+        return f"规划、生成、核验与修复使用本会话模型：{model}。"
+    return "规划、生成、核验与修复使用本会话配置的模型。"
+
 VARIANT_DESCRIPTIONS = {
     "A": "本地混合检索与重排；LLM解析追问、生成和核验答案，不调用辅助排序Judge。",
     "A0": "所有模型决策由 LLM 完成，用于常规 Agentic RAG 对照。",
@@ -243,7 +250,12 @@ def poll_pending(client):
     from frontend.ui import processing_indicator
 
     processing_indicator()
-    st.caption("正在处理这条消息；完成后自动显示回复。")
+    from frontend.view import provider_state_message
+
+    try:
+        st.caption(provider_state_message(client.health().get("provider_state")))
+    except Exception:
+        st.caption("正在处理这条消息；完成后自动显示回复。")
     if st.button("取消本轮回复"):
         try:
             client.cancel(st.session_state.chat_pending)
@@ -276,6 +288,26 @@ def conversation_history(*, disabled=False):
     visible = [r for r in st.session_state.get("chat_results", [])
                if conversation_of(r) == st.session_state.chat_conversation]
     return visible
+
+
+def provider_feedback(client, health, *, pending=False):
+    """Service recovery uses the current finite session; rendering never sends models."""
+    provider_state = health.get("provider_state") or {}
+    provider_blocked = provider_state.get("blocked", False)
+    if provider_blocked:
+        from frontend.view import provider_state_message
+
+        st.warning(provider_state_message(provider_state))
+        if st.button("确认恢复服务", disabled=health["busy"] or pending
+                     or provider_state.get("retry_after_seconds", 0) > 0):
+            try:
+                client.resume_provider()
+                st.rerun()
+            except Exception:
+                st.info("尚未恢复；请等待在途请求结束，并检查服务状态。原有额度仍保留。")
+        if st.button("刷新服务状态"):
+            st.rerun()
+    return provider_blocked
 
 
 def main():
@@ -343,6 +375,7 @@ def main():
             st.session_state.chat_reconnect = client.session_id
             client.close_session()
             st.rerun()
+    provider_blocked = provider_feedback(client, health, pending=bool(st.session_state.chat_pending))
     with st.sidebar.expander("对话设置与使用额度", expanded=False):
         st.metric("本次剩余 API 请求", health["remaining_calls"])
         source_ready = health.get("source_current") is not False
@@ -385,7 +418,7 @@ def main():
         use_answer_budget = False
         if variant == "A" and health.get("answer_budget_jev_approved") is True:
             use_answer_budget = st.checkbox("JEV回答预算试用", value=False)
-            st.caption("事实题可用轻量整答核验；不确定回标准。机制题不额外调用JEV，所有回答及核验仅使用Flash。尚未证明稳定提速。")
+            st.caption("事实题可用轻量整答核验；不确定回标准。机制题不额外调用JEV，回答及核验使用会话配置的模型。尚未证明稳定提速。")
         jev_available = health.get("jev_ready", False)
         if variant == "A1" and not jev_available:
             st.info("JEV排序仍待开发筛查，暂未开放调用；可以继续测试常规RAG。")
@@ -399,7 +432,7 @@ def main():
         )
         multi = False
         conflict = False
-        st.caption("规划、生成、核验与修复均使用 DeepSeek Flash，不升级模型。")
+        st.caption(session_model_caption(health))
         threshold = health.get("decision_threshold")
         if isinstance(threshold, (int, float)) and not isinstance(threshold, bool) and math.isfinite(threshold):
             st.caption(f"本会话核验门槛 {threshold:.2f}：来源与整题都须支持；明确矛盾、无支持和无效引用仍拦截。")
@@ -497,6 +530,7 @@ def main():
         disabled=bool(pending)
         or health["busy"]
         or not budget_ready
+        or provider_blocked
         or not source_ready
         or (variant == "A1" and not jev_available),
     )
