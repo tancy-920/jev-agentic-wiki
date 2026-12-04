@@ -6,10 +6,12 @@ from threading import Lock
 
 from frontend.workspace_briefs import brief_binding
 from frontend.workspace_evidence import WorkspaceEvidence
+from frontend.workspace_jev import JevDiagramChoice, JevFlowChoice, JevFlowPilotChoice, direct_action_for, run_with_jev_diagram
 from frontend.workspace_planning import ANSWER_POLICY_SHA256, POLICY_SHA256
 from jev_rag.agent.contracts import ProviderError
 from jev_rag.task_agent.execution_policy import require_live_enabled
 from jev_rag.task_agent.live_candidate import file_hash
+from jev_rag.task_agent.repository import fingerprint
 from scripts.benchmark_live_task_agent import write_json
 from scripts.workspace_model_benchmark import DIRECTORY, DESTINATION, build_plan, open_live
 
@@ -19,12 +21,20 @@ REVIEWED_FILES = ("frontend/workspace_planning.py", "frontend/workspace_evidence
 
 
 class PublicWorkspaceModel:
-    def __init__(self, root, *, evidence=None):
+    def __init__(self, root, *, evidence=None, jev_flow_advisor=None, jev_diagram_advisor=None, jev_flow_pilot=False):
         self.root = root
         self.evidence = evidence if evidence is not None else WorkspaceEvidence(root)
         self.lock = Lock()
         self.answer_cache = {}
         self.activity = None
+        # The host supplies the scoped advisor and enforces its provider permit.
+        self.jev_flow_advisor = jev_flow_advisor
+        self.jev_diagram_advisor = jev_diagram_advisor
+        if jev_flow_advisor is not None and jev_diagram_advisor is not None:
+            raise ValueError("one_scoped_jev_advisor_required")
+        if jev_flow_pilot and jev_diagram_advisor is None:
+            raise ValueError("jev_flow_pilot_requires_three_option_advisor")
+        self.jev_flow_pilot = jev_flow_pilot
         self.check_release()
 
     def check_release(self):
@@ -103,16 +113,37 @@ class PublicWorkspaceModel:
             identifier = str(request_id)
             directory = self.root / DIRECTORY / identifier
             directory.mkdir(parents=True, exist_ok=False)
-            plan_path = directory / "plan.json"
-            plan = build_plan(self.root, identifier, [(module, prompt)],
-                              graph_available=agent.graph_available, evidence=self.evidence)
-            write_json(plan_path, plan)
-            registration = {"type": "LOCAL_PUBLIC_WORKSPACE_DIALOGUE_TURN", "bundle_id": identifier,
-                            "plan_sha256": file_hash(plan_path), "release_sha256": release_sha256}
-            write_json(directory / "public-turn.json", registration)
-            with open_live(self.root, identifier, identifier, graph_available=agent.graph_available,
-                           public_model=self, report_progress=report, report_sources=report_sources) as planner:
-                return agent.model_turn(prompt, module=module, planner=planner, report_progress=report)
+
+            def full_turn():
+                plan_path = directory / "plan.json"
+                plan = build_plan(self.root, identifier, [(module, prompt)],
+                                  graph_available=agent.graph_available, evidence=self.evidence)
+                write_json(plan_path, plan)
+                registration = {"type": "LOCAL_PUBLIC_WORKSPACE_DIALOGUE_TURN", "bundle_id": identifier,
+                                "plan_sha256": file_hash(plan_path), "release_sha256": release_sha256}
+                write_json(directory / "public-turn.json", registration)
+                with open_live(self.root, identifier, identifier, graph_available=agent.graph_available,
+                               public_model=self, report_progress=report, report_sources=report_sources) as planner:
+                    return agent.model_turn(prompt, module=module, planner=planner, report_progress=report)
+
+            advisor = self.jev_diagram_advisor if self.jev_diagram_advisor is not None else self.jev_flow_advisor
+            if advisor is None or module != "workbench":
+                return full_turn()
+            choice = advisor(prompt=prompt, request_id=request_id)
+            if choice is not None:
+                flow_only = self.jev_diagram_advisor is None
+                schema = JevFlowChoice if flow_only else JevDiagramChoice
+                choice = schema.model_validate(choice)
+                if self.jev_flow_pilot:
+                    choice = JevFlowPilotChoice.model_validate(choice.model_dump())
+                filename = "jev-flow-choice.json" if flow_only else "jev-diagram-choice.json"
+                write_json(directory / filename, {"question_sha256": fingerprint(prompt),
+                           "decision": choice.model_dump(mode="json", by_alias=True),
+                           "minimum_scores": {"flow": choice.flow_minimum_score,
+                                              "comparison": choice.comparison_minimum_score},
+                           "direct": direct_action_for(prompt, choice) is not None})
+            return run_with_jev_diagram(agent, prompt, module=module, choice=choice, full_turn=full_turn,
+                                        mode="JEV", report_progress=report)
         except FileExistsError:
             return {"kind": "message", "model_state": "blocked", "text": "这条提交已经处理过。"}
         except (OSError, ValueError, ProviderError):

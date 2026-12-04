@@ -34,6 +34,14 @@ python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port
 
 This release includes the workspace code and marked offline rehearsals. Live workspace model access requires a separately configured gateway and approved local setup. GitHub Pages hosts the static Wiki demo.
 
+### StartLux-powered JEV decisions
+
+JEV is the Task Workbench decision layer. Its first-step routing has been tested with [StartLux Decision](https://github.com/StartLuxLabs/StartLux-Decision), using the hosted model `startlux-decision-27b-autothink`.
+
+When the local host supplies an authorized StartLux decision adapter, the Workbench can route a public request to flow-diagram preparation, comparison-diagram preparation, or the full planner. The host checks the returned scores, honors the user's requested scope, and sends uncertain requests to the full planner. Source selection, diagram generation, and verification use the existing Workbench tools.
+
+The standard launcher runs the full planner unless the JEV adapter is configured by the host. Live routing has been tested on development prompts. End-to-end delivery and latency for the new route are still under evaluation.
+
 ## Results at a glance
 
 The table highlights measured benefits from two experiments. Scope and other comparison results are discussed in Limitations below.
@@ -55,7 +63,7 @@ The primary contribution is an inspectable evidence trail for two different role
 - **Wiki as answer context:** retrieve coherent, complete knowledge units instead of assembling isolated original-document chunks.
 - **Lightweight Graph RAG as knowledge navigation:** suggest related articles from a starting concept, especially when a reader has not yet formulated a detailed query.
 
-JEV is an optional product feature for choosing answer depth, alongside manual selection. The experiments above focus on Wiki context organization and related-topic navigation.
+The published Wiki and Graph RAG experiments evaluate evidence organization and navigation. The Task Workbench has a separate JEV decision step for routing diagram requests.
 
 ## System and setup
 

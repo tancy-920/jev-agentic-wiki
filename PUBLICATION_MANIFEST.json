@@ -353,9 +353,9 @@
     "knowledge/llm_wiki/training.md": "40393d8224d6c736e6e0b54b1f2d3563a65c4d76ee78190debc2ac44c83a95bf",
     "knowledge/llm_wiki/transformer.md": "e04ebeebb5ccdb02310b764905a6e4f5c1e16b66dde72b8ac8eeaddeb8712940",
     "LICENSE": "8b1f5a43c49151625a0113e7d7dbbe8827c36bb0f682f1e8f06fccdfb44ee498",
-    "PUBLICATION.md": "8f7291afa6122018ab907daff4c9bf438015115bb6a702ca16b89ab3204ca6a3",
+    "PUBLICATION.md": "54a753d9acdcc07ce66845c7eca1bade25e74feac6ee67d02b0bd63ffc5ca2d1",
     "pyproject.toml": "706748d9c186f870359d61050d48ef3cf055a2d50f2920e08d1322803e0455fa",
-    "README.md": "5d398041d7612b5f10e681296167bb2271f8ffd5171ed1bea0de50d141896d92",
+    "README.md": "2a03ba86a62b05d9bbd6c4faf162554f1673cc13370758fbf0bf05f407c33baf",
     "scripts/answer_text_coverage_candidate.py": "de505d041ea5ffdb48ef652faf0df15a115f7bbb35106ef1ad6a155671e98033",
     "scripts/benchmark_live_app.py": "5241de49255715c7533724faca062a3a4ad50bca6e639243c6aae89ac744ac53",
     "scripts/benchmark_live_kv_metadata.py": "bbe6f8693cf683c30efc81ec61789247a385a3d8bed3b28735f6f84afa83ecd9",
@@ -387,7 +387,7 @@
     "scripts/task_workspace_public_runs.py": "ab4f9e7ccb6b4357ee5cee19b2f1b4f65bf54cc2ad23439c2a876839aa291d89",
     "scripts/workspace_diagram_recovery.py": "cd9130b2fc2b0e8ec27d8b235dded6d1fd39565b2fc3151236c03148fa2f2a43",
     "scripts/workspace_model_benchmark.py": "e54d6d0250dcc40471175e0bf25ea88c8f04eb5753216b5a742158bc4b8cbe1c",
-    "scripts/workspace_model_product.py": "586ce6eea89533c58746baf690625832bcfba5ba7713bbadb62eb1732fe65068",
+    "scripts/workspace_model_product.py": "5201840dd6c7b2cba8307dd4aada9ec19a9b762fca4af9a9371999101d082f02",
     "src/jev_rag/__init__.py": "617f0c9f6174bca86536615f81726ff88c1f93eeb2a9f08aac6eb03062660f74",
     "src/jev_rag/active_wiki.py": "eec5ffa31aeae6c3177aff9c6d6e5bd96860745ec036a71ebbd6e11b416dfbe1",
     "src/jev_rag/agent/__init__.py": "892af50ec62c5914d4c6f6f75e7a793ce471ee72333dd749ffc8f95f2fa1d2cd",
@@ -486,7 +486,8 @@
     "tests/test_task_service.py": "e11de06970ead66cb6bc8d4b0aaa8d5b4ea1006010aeb8814258e4fa70cb21f6",
     "tests/test_wiki_graph_import.py": "1d482a624ea3a8864552d32603f5731b7b70be859969a918d8297dd28e1299f4",
     "tests/test_wiki_graph_pdf.py": "1b2718dfd14e4ab0dcf72259a512412560cd2e8e71f81d5da95f010ebf103195",
-    "tests/test_wiki_graph_word.py": "e7542660bb2dc01f55862b6b647066f927c8d659af2bcbae9dd3e183e1687143"
+    "tests/test_wiki_graph_word.py": "e7542660bb2dc01f55862b6b647066f927c8d659af2bcbae9dd3e183e1687143",
+    "frontend/workspace_jev.py": "66371cb4c462f58b09cc70c829d2f2a8b916553d4a57abfd68ddc59b3017ed42"
   },
   "configuration_sources": {
     "configs/transformer.yaml": "configs/transformer.example.yaml"

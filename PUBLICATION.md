@@ -16,7 +16,7 @@ development workspace. No repository or remote publication is created by this sc
 | `data/history/` inside the experiment artifact | Preserve relevant graph-QA zero/negative evidence and sensitivity controls |
 | Normalized corpus, source catalog, exact chunk spans, complete articles and graph | Portable offline reproduction; no dependence on ignored local indexes |
 | Frozen provider/retrieval code and standalone reproduction tests | Recompute results and optionally rerun retrieval or capped generation |
-| Current `src/`, `frontend/`, article files and public configs | Local workbench, Wiki conversation, personal graphs and optional JEV answer-depth selection |
+| Current `src/`, `frontend/`, article files and public configs | Local workbench, Wiki conversation, personal graphs, optional JEV answer-depth selection and opt-in StartLux-based diagram routing |
 | Mind map assets, build inputs and third-party notices | Local graph view with no CDN dependency |
 | Curated scripts, UI tests, assets, package lock and dependency notices | Restore local inputs, build the synchronized demo and test presentation |
 | `.env.example`, `.gitattributes`, ignore rules and CI | Credential template without keys; exact-byte artifact integrity; offline checks |
