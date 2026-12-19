@@ -90,7 +90,7 @@ class LLMConfig(BaseModel):
 
     @property
     def uses_configured_product_model(self) -> bool:
-        return self.api_format == "anthropic_messages" or self.provider == "sub2api-domestic"
+        return self.api_format == "anthropic_messages" or self.provider in {"sub2api-domestic", "user-session"}
 
     @model_validator(mode="after")
     def validate_endpoint(self):

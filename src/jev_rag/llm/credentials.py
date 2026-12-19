@@ -12,6 +12,11 @@ def load_credentials(workspace: Path, environment: dict, provider: str) -> Secre
     This small literal parser intentionally rejects shell expansion and executable
     dotenv syntax. Process environment takes precedence over .env.local over .env.
     """
+    if provider == "user-session":
+        value = environment.get("WIKI_SESSION_KEY")
+        if not value:
+            raise ProviderError("desktop_session_key_required")
+        return SecretStr(value)
     if provider == "deepseek":
         names = ("DEEPSEEK_API_KEY", "LLM_API_KEY")
     elif provider == "sub2api-domestic":

@@ -8,6 +8,9 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = "http://127.0.0.1:8765"
+# Keep the existing desktop workbench on 8765 while a custom chat session runs.
+CUSTOM_PORT = 8776
+CUSTOM_ENDPOINT = f"http://127.0.0.1:{CUSTOM_PORT}"
 
 
 class LocalClient:
@@ -18,12 +21,13 @@ class LocalClient:
             (workspace / ".local/app-connection.json").read_text(encoding="utf-8")
         )
         if (
-            connection.get("endpoint") != ENDPOINT
+            connection.get("endpoint") not in (ENDPOINT, CUSTOM_ENDPOINT)
             or connection.get("status") != "serving"
             or not isinstance(connection.get("token"), str)
             or len(connection["token"]) < 24
         ):
             raise ValueError("explicit local benchmark-live application session required")
+        self.endpoint = connection["endpoint"]
         self.token, self.session_id, self.transport = (
             connection["token"],
             connection["session_id"],
@@ -36,7 +40,7 @@ class LocalClient:
         ) as client:
             response = client.request(
                 method,
-                ENDPOINT + path,
+                self.endpoint + path,
                 headers={"Authorization": f"Bearer {self.token}"},
                 json=payload,
             )

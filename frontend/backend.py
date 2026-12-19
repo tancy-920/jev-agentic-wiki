@@ -628,7 +628,7 @@ class ApplicationLLMDecisions(LLMDecisions):
                     "version": "product-native-single-model-source-and-completion-v1",
                     "base_policy": self.policy.snapshot(),
                     "rule": "same explicitly configured native model at all stages"}))
-            if self.policy.config.provider == "sub2api-domestic":
+            if self.policy.config.provider in {"sub2api-domestic", "user-session"}:
                 return (self.policy.config.model, "fast", self.policy.snapshot()["hash"])
             return (
                 "deepseek-flash", "fast",
@@ -1263,6 +1263,7 @@ def application_hash(workspace):
                     "frontend/chat.py",
                     "frontend/app.py",
                     "frontend/session.py",
+                    "frontend/model_settings.py",
                     "frontend/answer_gaps.py",
                     "frontend/ranking.py",
                     "frontend/conversation.py",

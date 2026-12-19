@@ -20,7 +20,7 @@ class SessionStartupError(ValueError):
     """Safe, actionable startup failure text for the UI (never provider errors)."""
 
 
-def _backend_absent():
+def _backend_absent(port=8765):
     """An exclusive bind proves the fixed local endpoint is available.
 
     Connecting to an unused port can time out under Windows firewall rules;
@@ -30,7 +30,7 @@ def _backend_absent():
         with socket.socket() as probe:
             if os.name == "nt":
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            probe.bind(("127.0.0.1", 8765))
+            probe.bind(("127.0.0.1", port))
         return True
     except OSError:
         return False
@@ -74,7 +74,9 @@ def reconcile_interrupted_session(workspace):
             matches.append((path, receipt))
     if not matches and not (local / "app-runtime.lock").exists():
         return
-    if not _backend_absent():
+    from frontend.client import CUSTOM_PORT
+    absent = _backend_absent(CUSTOM_PORT) if data.get("custom_model") is True else _backend_absent()
+    if not absent:
         raise SessionStartupError("本地问答端口仍被占用或无法确认状态；请勿重复启动。")
     archive = local / "session-recovery" / str(uuid4())
     archive.mkdir(parents=True)
@@ -265,7 +267,7 @@ def _today_peak_override(workspace, now=None):
 
 
 def authorize_and_start(
-    max_calls, *, approved=False, answer_budget_jev_approved=False, workspace=ROOT
+    max_calls, *, approved=False, answer_budget_jev_approved=False, workspace=ROOT, user_model=None
 ):
     """No activation on render/selection/rerun. An explicit button click is required."""
     if approved is not True or type(max_calls) is not int or max_calls not in (20, 40):
@@ -304,6 +306,11 @@ def authorize_and_start(
             "generation_source_refs_enabled": True,
             "verification_feedback_enabled": True,
         }
+        if user_model is not None:
+            from frontend.model_settings import validate_key, validate_profile
+            profile = validate_profile(*user_model[:3])
+            key = validate_key(profile, user_model[3])
+            grant["user_model"] = profile
         if time_restriction_cancelled(workspace):
             grant["nonpeak_restriction_cancelled"] = True
             grant["approval_text"] += " 用户2026-11-03明确取消此前高峰时段限制；有限调用额度仍严格执行。"
@@ -319,10 +326,23 @@ def authorize_and_start(
                 "仅事实题判断LIGHT/STANDARD/DEEP，非事实题保持标准核验，低置信回退，不传人工标签或审核理由。"
             )
         write_json(workspace / "results/private/live_authorizations" / f"{identifier}.json", grant)
+        if user_model is not None:
+            from hashlib import sha256
+            saved = (workspace / "results/private/live_authorizations" / f"{identifier}.json").read_bytes()
+            if json.loads(saved) != grant:
+                raise SessionStartupError("授权记录已变化，未启动会话。")
+            digest = sha256(saved).hexdigest()
+            return _launch_grant(workspace, identifier, max_calls, credentials=(digest, key))
         return _launch_grant(workspace, identifier, max_calls)
 
 
-def _launch_grant(workspace, identifier, max_calls):
+def _launch_grant(workspace, identifier, max_calls, *, credentials=None):
+    from frontend.model_settings import KEY, BINDING
+
+    environment = {k: v for k, v in os.environ.items() if k not in (KEY, BINDING)}
+    if credentials:
+        digest, secret = credentials
+        environment.update({KEY: secret.get_secret_value(), BINDING: digest})
     local = workspace / ".local"
     executable = workspace / ".venv/Scripts/python.exe"
     if os.name != "nt":
@@ -343,6 +363,7 @@ def _launch_grant(workspace, identifier, max_calls):
         child = subprocess.Popen(
             command,
             cwd=workspace,
+            env=environment,
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -351,6 +372,8 @@ def _launch_grant(workspace, identifier, max_calls):
         )
     _children[str(workspace.resolve())] = child
     data = {"authorization_id": identifier, "max_calls": max_calls, "pid": child.pid}
+    if credentials:
+        data["custom_model"] = True
     write_json(local / "app-startup.json", data)
     return {**data, "state": "starting"}
 
@@ -379,6 +402,8 @@ def resume_closed_session(session_id, *, approved=False, workspace=ROOT):
             or receipt.get("authorization_sha256") != sha256_file(previous_path)
             or previous.get("allowed_variants") != ["A"]):
             raise ValueError("closed verified product-only authorization required")
+        if "user_model" in previous:
+            raise SessionStartupError("自定义密钥已清除，请重新配置并授权新会话。")
         remaining = receipt["run_cap"] - receipt["used_provider_calls"]
         if type(remaining) is not int or not 1 <= remaining <= 40:
             raise ValueError("no transferable unused allowance")

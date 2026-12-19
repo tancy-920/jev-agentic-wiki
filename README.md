@@ -1,8 +1,48 @@
-# Jev Agentic Wiki
+# Wiki · Read papers, trace answers, build your knowledge graph
 
-A Transformer knowledge assistant built around **complete Markdown Wiki articles** and **lightweight Graph RAG**, organizing papers, official documentation and implementation references into a searchable knowledge base for reading and exploring related topics.
+**把论文读成知识图谱，每条引文都能回到原文。** 在电脑上沿着概念和出处读懂 Transformer，在 Android 上把自己的 PDF 整理成可以逐条核对、修订和保存的关系笔记。
 
-The collection currently contains 56 source records, organized into 35 complete articles and 137 directed topic links. It covers:
+[**Download Android 1.0.8**](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk) · [Release notes & SHA-256](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8) · [Explore the Wiki](https://tancy-920.github.io/jev-agentic-wiki/) · [Use your own API](#model-setup)
+
+Wiki is a local-first reading assistant. Explore a concept like **KV Cache**, follow its links to **GQA** and **PagedAttention**, then check the source passages behind the explanation. On Android, import a PDF and turn selected text into a graph you can edit and verify.
+
+| Start here | What you can do |
+| --- | --- |
+| **Browser demo** | Browse complete articles, follow topic links and inspect ten recorded questions. No install or key required. |
+| **Android 10+** | Read PDFs, recognize scanned pages, bookmark passages and compare parsed versions locally. Use your own model for chat, diagram tasks and cited relationship notes. |
+| **Desktop** | Run the local Wiki and research chat. Inspect retrieval evidence and reproduce the published Graph RAG comparisons. |
+
+## Model setup
+
+### Android · 安卓应用
+
+Install the signed APK on a 64-bit ARM or x86 device. Open **设置 → 对话模型 → 切换模型或添加其他服务 → ＋ 添加服务**. Enter the provider name, trusted HTTPS base URL, protocol, model ID and your own API key. Tap **保存服务**, then select the model. Keys are encrypted on the device. Never enter a different provider’s key in the preset service.
+
+The APK is distributed as a release asset. The repository’s source archive covers the desktop and research project. It does not include the Android build project.
+
+### Desktop · 电脑端研究对话
+
+Complete the [local setup](#desktop-setup) first, including the original snapshots for live questions. Start the local app with the command below.
+
+```bash
+python -m streamlit run frontend/app.py --server.address 127.0.0.1
+```
+
+Open **研究对话 → 开始对话 → 使用自己的模型接口**. Enter the HTTPS base URL, model ID and key. Check the destination and request limit before clicking **授权并开始**. The key is used for this local backend session only. The provider address and model ID appear in local records. Use **结束本次 API 授权** to close the session before switching providers. Closing a browser tab alone does not end it.
+
+| Protocol | Example base URL | Request path |
+| --- | --- | --- |
+| Chat Completions | `https://api.example.com/v1` | `/v1/chat/completions` |
+| Responses | `https://api.example.com/v1` | `/v1/responses` |
+| Messages | `https://api.example.com` | `/v1/messages` |
+
+Replace the example host with your provider’s address. The model must support the requested structured output. Compatibility varies by provider. The desktop research setting does not configure the separate Task Workbench or GitHub Pages demo.
+
+**Privacy.** No API credit is included. Online requests can send your questions and authorized context to the provider and incur charges. Use a trusted private computer. Never put a key in the URL, model name, GitHub issues or screenshots. Desktop and Android use independent settings.
+
+## Explore the Transformer Wiki
+
+The current Wiki contains 36 complete Markdown articles and 141 directed topic links. The frozen research corpus is described separately below. Topics include
 
 - **Model architecture and training:** Transformer, BERT, T5, encoders and decoders, self-attention and cross-attention, causal masking, MLM and the forward computation flow.
 - **Core components:** residual connections, LayerNorm, RMSNorm, BatchNorm, GELU, GLU/SwiGLU, embeddings, and BPE, SentencePiece and WordPiece tokenization.
@@ -68,12 +108,12 @@ The published Wiki and Graph RAG experiments evaluate evidence organization and 
 ## System and setup
 
 ```text
-Original sources ── offline curation ── 35 complete Markdown Wiki articles
+Original sources ── offline curation ── 36 complete Markdown Wiki articles
                                          │ titles, aliases, article content
                                          ▼
 Question ── lightweight article matching ── complete articles ── LLM answer
                                          │
-                                         └── 137 directed related-topic links
+                                         └── 141 directed related-topic links
                                              └── reading/navigation suggestions
 
 Separate RAG baseline:
@@ -130,11 +170,13 @@ To rebuild local embeddings and reranking from the published text, follow the [r
 
 [Open the static demo](https://tancy-920.github.io/jev-agentic-wiki/) to use Wiki search, article navigation, formulas and ten example questions directly in your browser. No installation, local deployment or API key is required. Accessing the webpage requires an internet connection; browsing makes no model API calls. The static demo does not generate answers to new questions. The interface and knowledge content are currently in Chinese; this README documents the experiments in English.
 
-**Local setup (optional):** to host the application yourself, modify the project or enable live questions, run the local Streamlit application. Create a virtual environment with `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux, then run:
+<a id="desktop-setup"></a>
+
+**Local setup (optional)** to host the application yourself, modify the project or enable live questions, run the local Streamlit application. Create a virtual environment with `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux, then run:
 
 ```bash
 python -m pip install -e ".[agent]"
-python -m streamlit run frontend/app.py
+python -m streamlit run frontend/app.py --server.address 127.0.0.1
 ```
 
 Open `http://localhost:8501/?mode=simulate` for provider-free browsing and recorded examples. No source snapshots or neural weights are needed for this mode.
@@ -148,7 +190,7 @@ python scripts/prepare_local_workspace.py --snapshots /path/to/verified/snapshot
 
 The helper validates every original snapshot and the published normalized spans before installing the local corpus. An unavailable or changed original is an explicit setup failure; it is not silently accepted. Local mygpt source origins are historical provenance, not required absolute paths: restoration uses snapshot filenames.
 
-Copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
+Use the [session form](#model-setup) or turn off **使用自己的模型接口** to use the existing file configuration. For the default file configuration, copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
 
 The Wiki path does not need neural retrieval weights. The source-RAG option additionally needs the pinned embedding/reranking models. Install the experiment's `requirements-retrieval.txt` and cache its two pinned models, then run `python scripts/prepare_local_workspace.py --build-source-index --device cpu` (or `cuda`). This builds a new index and rebinds the current local article manifest to its descriptor; it never rewrites the frozen experimental artifact. New local indexes/timings are not historical benchmark runs. Never commit `.env.local`, session authorization files, generated indexes or weights.
 

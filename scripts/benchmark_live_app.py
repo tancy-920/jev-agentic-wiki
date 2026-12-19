@@ -154,6 +154,7 @@ def grant_binding(workspace, identifier, run_cap, acceptance_plan=None, phase=No
         "nonpeak_restriction_cancelled": time_cancelled,
         "verification_feedback_enabled": verification_feedback_enabled,
         **({"product_api_format": product_api_format} if product_api_format is not None else {}),
+        **({"user_model": grant["user_model"]} if "user_model" in grant else {}),
         **({"carry_forward": carry} if carry is not None else {}),
     }
 
@@ -217,6 +218,9 @@ def main(argv=None):
     authorization = grant_binding(
         ROOT, args.authorization_id, args.max_calls, acceptance, args.phase
     )
+    from frontend.model_settings import configure, session_environment
+
+    config = configure(config, authorization, research=research_requested)
     if authorization.get("verification_feedback_enabled") and research_requested:
         raise ValueError("product feedback protocol cannot change research studies")
     if authorization.get("nonpeak_restriction_cancelled") and research_requested:
@@ -252,13 +256,18 @@ def main(argv=None):
     from jev_rag.llm.credentials import load_credentials
     from jev_rag.retrieval import HybridRetriever
 
+    from frontend.client import CUSTOM_PORT
+    port = CUSTOM_PORT if "user_model" in authorization else PORT
     # Fail before keys/weights if the fixed loopback port is already in use.
     with socket.socket() as probe:
-        probe.bind((HOST, PORT))
+        probe.bind((HOST, port))
     with authorization_lock(ROOT, args.authorization_id), application_runtime_lock(ROOT):
-        authorization = grant_binding(
+        locked = grant_binding(
             ROOT, args.authorization_id, args.max_calls, acceptance, args.phase
         )
+        if locked != authorization:
+            raise ValueError("session authorization changed during startup")
+        environment = session_environment(locked)
         code_sha = application_hash(ROOT)
         research = bool(args.research_ranking or acceptance or smoke)
         rank_selection = None
@@ -269,7 +278,7 @@ def main(argv=None):
                 pass
         if smoke and rank_selection is None:
             raise ValueError("JEV smoke requires development rank selection")
-        load_credentials(ROOT, os.environ, config.llm.provider)
+        load_credentials(ROOT, environment, config.llm.provider)
         if rank_selection is not None:
             load_credentials(ROOT, os.environ, "jev")
         token = secrets.token_urlsafe(32)
@@ -301,7 +310,7 @@ def main(argv=None):
                 max_calls=args.max_calls,
                 authorization=authorization,
                 runner=lambda request, gate: run_question(
-                    ROOT, config, request, gate, retriever, os.environ,
+                    ROOT, config, request, gate, retriever, environment,
                     generation_source_refs=authorization.get("generation_source_refs_enabled") is True,
                     product_request_timeout_seconds=authorization["product_request_timeout_seconds"],
                     verification_feedback_enabled=authorization["verification_feedback_enabled"],
@@ -412,20 +421,20 @@ def main(argv=None):
             write_json(
                 connection,
                 {
-                    "endpoint": f"http://{HOST}:{PORT}",
+                    "endpoint": f"http://{HOST}:{port}",
                     "token": token,
                     "session_id": service.session_id,
                     "status": "serving",
                 },
             )
             print(
-                f"Local application listening on {HOST}:{PORT}; finite session={service.session_id}; keys hidden."
+                f"Local application listening on {HOST}:{port}; finite session={service.session_id}; keys hidden."
             )
             server = uvicorn.Server(
                 uvicorn.Config(
                     create_app(service, shutdown=lambda: setattr(server, "should_exit", True)),
                     host=HOST,
-                    port=PORT,
+                    port=port,
                     access_log=False,
                     log_level="warning",
                     timeout_graceful_shutdown=150,

@@ -305,6 +305,8 @@ class CompatibleAdapter:
             headers = {"Authorization": "Bearer " + self._key.get_secret_value()}
             if native:
                 endpoint = "v1/messages"
+                if self.config.provider == "user-session":
+                    headers = {"x-api-key": self._key.get_secret_value()}
                 system = instructions
                 if output_schema:
                     system += "\nReturn only one complete JSON object matching this schema. No Markdown, tools or extra prose: " + json.dumps(output_schema, ensure_ascii=False)

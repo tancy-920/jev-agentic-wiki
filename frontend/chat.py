@@ -73,6 +73,35 @@ def activation_panel():
     if state["state"] == "stopped":
         if state.get("reason") != "session_closed":
             st.warning("服务未能启动，请检查本地模型与 API 配置。")
+    import os
+    if (st.get_option("server.address") == "127.0.0.1"
+            and os.environ.get("JEV_PRIVATE_WORKSPACE") != "1"
+            and st.toggle("使用自己的模型接口", value=True)):
+        from frontend.model_settings import model_fields, validate_profile, validate_key
+        with st.form("desktop-provider", clear_on_submit=True):
+            fields = model_fields(st)
+            limit = st.selectbox("调用上限", [20, 40], help="失败请求也计入上限，产生的费用由服务商收取。")
+            st.caption("授权范围包括问题、最多 6 条相关历史消息、任务要求、已保存的偏好和所选 Wiki 或原文资料。")
+            submit = st.form_submit_button("授权并开始", type="primary")
+        if submit:
+            try:
+                profile = validate_profile(*fields[:3])
+                validate_key(profile, fields[3])
+            except ValueError as exc:
+                st.error(str(exc))
+                return
+            from frontend.session import ROOT
+            if not (ROOT / ".venv").is_dir() or not (ROOT / "data/processed/transformer_wiki_v13/sources.jsonl").is_file():
+                st.error("请先按 README 准备 .venv 和本地知识库。未启动会话。")
+                return
+            try:
+                authorize_and_start(limit, approved=True, user_model=fields)
+                st.rerun()
+            except SessionStartupError as exc:
+                st.error(str(exc))
+            except Exception:
+                st.error("启动失败，请检查本地环境和会话状态。")
+        return
     limit = st.selectbox("调用上限", [40, 20], help="失败请求计入上限，到达上限后停止；费用取决于实际用量。")
     permit_jev = st.checkbox("允许使用 JEV（可选）", value=False,
                              help="允许将问题及最多3条相关资料发送给已配置的JEV服务，用于可选核验预算试用；具体开关在侧栏。")
@@ -315,6 +344,11 @@ def main():
         from frontend.session import resume_closed_session
         try:
             resume_closed_session(st.session_state.chat_reconnect, approved=True)
+        except SessionStartupError as error:
+            st.session_state.chat_reconnect = None
+            st.warning(str(error))
+            activation_panel()
+            return
         except ValueError as error:
             st.info(f"正在等待旧连接安全关闭：{error}")
             st.button("刷新恢复状态", on_click=lambda: None)
@@ -369,6 +403,12 @@ def main():
     except Exception:
         pass  # The pending fragment keeps the original request and reports query failure.
     heading("RESEARCH CHAT", "研究对话", "提出问题，沿着论文与代码深入。支持连续追问，引用可展开查看。")
+    if health.get("source_current") is False and health.get("llm_provider") == "user-session":
+        st.warning("后台已更新，请结束当前授权，再重新填写本次会话的模型接口。")
+        if st.button("结束本次 API 授权", disabled=health["busy"]):
+            client.close_session()
+            st.rerun()
+        return
     if health.get("source_current") is False:
         st.warning("后台版本需要更新，输入暂不可用。恢复连接会保留未用额度和已完成对话，不会新增 API 额度。")
         if st.button("恢复连接 · 保留剩余额度", disabled=health["busy"] or bool(st.session_state.chat_pending)):

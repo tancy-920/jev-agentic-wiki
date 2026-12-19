@@ -274,6 +274,8 @@ class ProductBudgetAdapter(CompatibleAdapter):
         self.product_request_timeout_seconds = product_request_timeout_seconds
 
     def _output_budget(self, native):
+        if self.config.provider == "user-session":
+            return min(2048, self.config.max_output_tokens), "configured-desktop-session-2048-v1"
         if self.config.provider == "sub2api-domestic":
             return min(2048, self.config.max_output_tokens), "sub2api-flash-bounded2048-v1"
         return (min(2048, self.config.max_output_tokens) if native else 2048,

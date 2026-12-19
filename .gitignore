@@ -72,6 +72,7 @@
 !/scripts/prepare_task_product_review.py
 /tests/*
 !/tests/conftest.py
+!/tests/test_desktop_model_settings.py
 !/tests/test_static_demo.py
 !/tests/test_math_display.py
 !/tests/test_offline_simulation.py
