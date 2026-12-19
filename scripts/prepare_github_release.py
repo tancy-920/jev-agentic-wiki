@@ -86,6 +86,10 @@ def publication_files():
         "experiments/ablation.py", ".github/workflows/wiki-graph-experiments.yml",
         ".github/workflows/static-demo.yml", ".github/workflows/application-offline.yml", "hosted-demo/package.json",
         "hosted-demo/package-lock.json", "hosted-demo/.gitignore", "hosted-demo/README.md"]}
+    # Only reviewed captures of public examples and synthetic Android documents.
+    files.update(ROOT / "showcase" / name for name in (
+        "wiki-tour.gif", "android-document.png", "android-outline.png", "android-compare.png",
+    ))
     files.update(ROOT / "scripts" / name for name in (*SCRIPTS, *WORKSPACE_SCRIPTS))
     files.update(ROOT / "tests" / name for name in (*TESTS, *WORKSPACE_TESTS))
     files.update(ROOT / "frontend/mindmap" / name for name in WORKSPACE_ASSETS)

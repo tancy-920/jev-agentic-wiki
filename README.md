@@ -1,16 +1,32 @@
-# Wiki · Read papers, trace answers, build your knowledge graph
+# Wiki · 从一个问题读到论文原文
 
-**把论文读成知识图谱，每条引文都能回到原文。** 在电脑上沿着概念和出处读懂 Transformer，在 Android 上把自己的 PDF 整理成可以逐条核对、修订和保存的关系笔记。
+**为什么 GQA 能省显存，分页缓存又解决了什么问题？** 在 Wiki 里，先读一条带出处的回答，再顺着关联图谱打开相关词条。也可以在安卓手机上导入自己的 PDF，逐页核对原文，把整理好的关系笔记留在本机。
 
-[**Download Android 1.0.8**](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk) · [Release notes & SHA-256](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8) · [Explore the Wiki](https://tancy-920.github.io/jev-agentic-wiki/) · [Use your own API](#model-setup)
+[**在线体验**](https://tancy-920.github.io/jev-agentic-wiki/#examples) · [**下载安卓 1.0.8**](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk) · [校验与更新说明](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8) · [配置模型](#model-setup) · [Desktop setup](#desktop-setup)
 
-Wiki is a local-first reading assistant. Explore a concept like **KV Cache**, follow its links to **GQA** and **PagedAttention**, then check the source passages behind the explanation. On Android, import a PDF and turn selected text into a graph you can edit and verify.
+Wiki is a local-first reading assistant for desktop and Android. Follow a question from an answer to its sources, explore 36 linked Transformer articles, or turn selected PDF passages into notes you can verify and edit.
 
-| Start here | What you can do |
-| --- | --- |
-| **Browser demo** | Browse complete articles, follow topic links and inspect ten recorded questions. No install or key required. |
-| **Android 10+** | Read PDFs, recognize scanned pages, bookmark passages and compare parsed versions locally. Use your own model for chat, diagram tasks and cited relationship notes. |
-| **Desktop** | Run the local Wiki and research chat. Inspect retrieval evidence and reproduce the published Graph RAG comparisons. |
+## 先试一题 · 20 秒演示
+
+[![从 KV Cache 显存优化示例打开引文，进入增量解码词条，沿着关联图谱读到 GQA](showcase/wiki-tour.gif)](https://tancy-920.github.io/jev-agentic-wiki/#examples)
+
+1. 打开[示例问题](https://tancy-920.github.io/jev-agentic-wiki/#examples)，点 **KV Cache 显存优化**。示例回放无需安装或填写密钥。
+2. 展开 **引用与完整词条**，切换参考资料，核对回答中关于缓存容量的解释。
+3. 在 **继续探索相关 Wiki** 中点 **KV Cache 增量解码**，再点图谱里的 **GQA 分组查询注意力**。也可以从[知识探索](https://tancy-920.github.io/jev-agentic-wiki/#wiki)直接搜索 GQA。
+
+The browser demo replays ten recorded questions. It makes no model requests. For new questions, use the local desktop app or Android with your own provider.
+
+## 安卓上手 · 从 PDF 到原文
+
+| 打开资料 | 查看本机结构图 | 对照重新解析的结果 |
+| :---: | :---: | :---: |
+| ![安卓资料详情和原件书签入口](showcase/android-document.png) | ![结构图按页分支及定位原文入口](showcase/android-outline.png) | ![同一份 PDF 的两页均核对一致](showcase/android-compare.png) |
+
+*Android 15 模拟器实拍，使用 Wiki 1.0.8 签名包和两页测试 PDF。图中的本机结构图无需模型。*
+
+- **离线阅读**　安装后进入 **资料库 → 导入**，选择 PDF，打开 **查看本机结构图**。展开分支，点 **定位原文** 可以回到对应段落。
+- **核对版本**　点 **重新解析 PDF**，按页检查差异。有变化时可另存为新版本。旧图谱、书签和引文仍关联原条目，请保留它。
+- **整理关系笔记**　[配置模型](#model-setup) 后，点 **生成关系笔记**。只确认允许交给服务商的选段，逐条核对引文、修订后再保存。
 
 ## Model setup
 
@@ -170,16 +186,24 @@ To rebuild local embeddings and reranking from the published text, follow the [r
 
 [Open the static demo](https://tancy-920.github.io/jev-agentic-wiki/) to use Wiki search, article navigation, formulas and ten example questions directly in your browser. No installation, local deployment or API key is required. Accessing the webpage requires an internet connection; browsing makes no model API calls. The static demo does not generate answers to new questions. The interface and knowledge content are currently in Chinese; this README documents the experiments in English.
 
-<a id="desktop-setup"></a>
+### Desktop setup
 
-**Local setup (optional)** to host the application yourself, modify the project or enable live questions, run the local Streamlit application. Create a virtual environment with `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux, then run:
+Use Python 3.11 or later and Git. To try the recorded questions locally, run the commands below in a terminal.
 
 ```bash
-python -m pip install -e ".[agent]"
+git clone https://github.com/tancy-920/jev-agentic-wiki.git
+cd jev-agentic-wiki
+python -m venv .venv
+```
+
+Activate the environment with `.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on macOS and Linux. Then run the following commands from the project folder.
+
+```bash
+python -m pip install -e ".[agent,workspace]"
 python -m streamlit run frontend/app.py --server.address 127.0.0.1
 ```
 
-Open `http://localhost:8501/?mode=simulate` for provider-free browsing and recorded examples. No source snapshots or neural weights are needed for this mode.
+Visit [离线模拟](http://127.0.0.1:8501/?mode=simulate) to check the installation. This mode needs no API key, original snapshots or neural weights. Stop the local server with Ctrl+C before preparing the source files.
 
 For **new live questions**, restore the original source snapshots listed in the published corpus catalog. They are not bundled as downloaded PDFs. Preserve the listed filenames and SHA256 values in a local snapshot directory, then run:
 
@@ -190,7 +214,7 @@ python scripts/prepare_local_workspace.py --snapshots /path/to/verified/snapshot
 
 The helper validates every original snapshot and the published normalized spans before installing the local corpus. An unavailable or changed original is an explicit setup failure; it is not silently accepted. Local mygpt source origins are historical provenance, not required absolute paths: restoration uses snapshot filenames.
 
-Use the [session form](#model-setup) or turn off **使用自己的模型接口** to use the existing file configuration. For the default file configuration, copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
+Restart Streamlit with the same command. Use the [session form](#model-setup) or turn off **使用自己的模型接口** to use the existing file configuration. For the default file configuration, copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
 
 The Wiki path does not need neural retrieval weights. The source-RAG option additionally needs the pinned embedding/reranking models. Install the experiment's `requirements-retrieval.txt` and cache its two pinned models, then run `python scripts/prepare_local_workspace.py --build-source-index --device cpu` (or `cuda`). This builds a new index and rebinds the current local article manifest to its descriptor; it never rewrites the frozen experimental artifact. New local indexes/timings are not historical benchmark runs. Never commit `.env.local`, session authorization files, generated indexes or weights.
 

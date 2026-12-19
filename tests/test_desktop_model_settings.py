@@ -99,3 +99,24 @@ def test_mock_no_default_key_or_replay(tmp_path, monkeypatch):
     assert KEY not in session.os.environ
     with pytest.raises(ValueError):
         configure(Config(), {"user_model": profile, "carry_forward": {"added_calls": 1}})
+
+
+@pytest.mark.parametrize("protocol", ["responses", "chat_completions", "anthropic_messages"])
+@pytest.mark.parametrize("status", [307, 401])
+def test_mock_never_forward_key_on_redirect_or_log_auth_error(protocol, status):
+    profile = validate_profile(protocol, "https://mock.invalid/v1", MODEL)
+    config = configure(Config(), {"user_model": profile})
+    destinations = []
+
+    def reply(request):
+        destinations.append(request.url.host)
+        return httpx.Response(status, headers={"Location": "https://other.invalid/v1"},
+                              json={"error": {"message": TOKEN, "type": "authentication_error"}})
+
+    adapter = ProductBudgetAdapter(config.llm, api_key=TOKEN, transport=httpx.MockTransport(reply),
+                                   structured_policy=config.structured_output)
+    with pytest.raises(ProviderError) as error:
+        adapter.complete(model=MODEL, task="reasoning", tier="fast", instructions="MOCK JSON",
+                         prompt="MOCK", policy_hash="MOCK", output_schema={"type": "object"})
+    assert destinations == ["mock.invalid"]
+    assert TOKEN not in repr(error.value) and TOKEN not in repr(adapter.records)
