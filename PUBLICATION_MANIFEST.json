@@ -357,7 +357,7 @@
     "LICENSE": "8b1f5a43c49151625a0113e7d7dbbe8827c36bb0f682f1e8f06fccdfb44ee498",
     "PUBLICATION.md": "54a753d9acdcc07ce66845c7eca1bade25e74feac6ee67d02b0bd63ffc5ca2d1",
     "pyproject.toml": "706748d9c186f870359d61050d48ef3cf055a2d50f2920e08d1322803e0455fa",
-    "README.md": "6d5c861b5488b80c38828bade8c7595256edab6d73812e360e2f65ae87dd4ac8",
+    "README.md": "fa778218cf5c73eb380b773004e346f56a01514d76f12e97ca0bc03ad2651604",
     "scripts/answer_text_coverage_candidate.py": "de505d041ea5ffdb48ef652faf0df15a115f7bbb35106ef1ad6a155671e98033",
     "scripts/benchmark_live_app.py": "278fe79b889e353c735c09d311dd99b6fc8eaafccc7cb215a0106ce24d71da84",
     "scripts/benchmark_live_kv_metadata.py": "bbe6f8693cf683c30efc81ec61789247a385a3d8bed3b28735f6f84afa83ecd9",

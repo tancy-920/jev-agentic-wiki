@@ -2,7 +2,7 @@
 
 **为什么 GQA 能省显存，分页缓存又解决了什么问题？** 在 Wiki 里，先读一条带出处的回答，再顺着关联图谱打开相关词条。也可以在安卓手机上导入自己的 PDF，逐页核对原文，把整理好的关系笔记留在本机。
 
-[**在线体验**](https://tancy-920.github.io/jev-agentic-wiki/#examples) · [**下载安卓 1.0.8**](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk) · [校验与更新说明](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8) · [配置模型](#model-setup) · [Desktop setup](#desktop-setup)
+[**在线体验**](https://tancy-920.github.io/jev-agentic-wiki/#examples) · [**下载安卓 1.0.8**](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk) · [校验与更新说明](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8) · [配置模型](#model-setup) · [下载与安装](#downloads)
 
 Wiki is a local-first reading assistant for desktop and Android. Follow a question from an answer to its sources, explore 36 linked Transformer articles, or turn selected PDF passages into notes you can verify and edit.
 
@@ -28,13 +28,21 @@ The browser demo replays ten recorded questions. It makes no model requests. For
 - **核对版本**　点 **重新解析 PDF**，按页检查差异。有变化时可另存为新版本。旧图谱、书签和引文仍关联原条目，请保留它。
 - **整理关系笔记**　[配置模型](#model-setup) 后，点 **生成关系笔记**。只确认允许交给服务商的选段，逐条核对引文、修订后再保存。
 
+## Downloads
+
+- **在线体验**：[打开网页演示](https://tancy-920.github.io/jev-agentic-wiki/#examples)。无需安装或 API 密钥，可回放已录制的问题，不能生成新答案。
+- **Android**：[下载 Wiki 1.0.8 APK](https://github.com/tancy-920/jev-agentic-wiki/releases/download/android-v1.0.8/Wiki-1.0.8-personal.apk)，支持 Android 10 及以上的 64 位设备。版本说明和 SHA-256 校验文件见 [Android 发布页](https://github.com/tancy-920/jev-agentic-wiki/releases/tag/android-v1.0.8)。
+- **Windows / macOS / Linux**：按[桌面安装指南](#desktop-setup)克隆 `main` 分支，用 Python 3.11 或更高版本启动；这不是 `.exe` 安装包。另有[包含新版模型配置界面的桌面指南（固定修订）](https://github.com/tancy-920/jev-agentic-wiki/blob/553b6ed7ceada8860d17b1ffd17e1de1a75401b2/README.md#desktop-setup)。
+
+> Android 1.0.8 发布页的 `Source code (zip)` 和 `Source code (tar.gz)` 是旧标签的源码快照，不是 APK、不含 Android 工程，也不含较新的桌面模型配置界面。要在电脑上使用，请走上面的桌面安装入口。
+
 ## Model setup
 
 ### Android · 安卓应用
 
 Install the signed APK on a 64-bit ARM or x86 device. Open **设置 → 对话模型 → 切换模型或添加其他服务 → ＋ 添加服务**. Enter the provider name, trusted HTTPS base URL, protocol, model ID and your own API key. Tap **保存服务**, then select the model. Keys are encrypted on the device. Never enter a different provider’s key in the preset service.
 
-The APK is distributed as a release asset. The repository’s source archive covers the desktop and research project. It does not include the Android build project.
+Install the APK from [Downloads](#downloads), not an auto-generated source archive.
 
 ### Desktop · 电脑端研究对话
 
