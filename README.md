@@ -220,7 +220,11 @@ python scripts/prepare_local_workspace.py --list-snapshots
 python scripts/prepare_local_workspace.py --snapshots /path/to/verified/snapshots
 ```
 
-The helper validates every original snapshot and the published normalized spans before installing the local corpus. An unavailable or changed original is an explicit setup failure; it is not silently accepted. Local mygpt source origins are historical provenance, not required absolute paths: restoration uses snapshot filenames.
+The helper validates every original snapshot and the published normalized spans before installing the local corpus. An unavailable or changed original is an explicit setup failure; it is not silently accepted.
+
+**Restore the 16 mygpt snapshots from a pinned revision.** In the [source catalog](experiments/wiki_graph_value/data/corpus/sources.jsonl), use the path after `/mygpt/` in each mygpt origin to find the file at [mygpt revision `eb6a502`](https://github.com/tancy-920/mygpt/tree/eb6a5021ef8e647a6b263aa04ad11cf806bc491b), not on the current default branch. Copy the Git blob bytes of `README.md`, `model.py`, `paged_kv.py`, `train.py`, `sample.py`, `bench.py`, and `requirements.txt` unchanged. For the nine catalogued `results/*.json` files only, convert line endings to CRLF in the snapshot copies; do not reformat the JSON. In the snapshot directory, keep each catalog `snapshot` basename exactly as written (including repeated extensions) and compare its SHA-256 to `snapshot_sha256`.
+
+This recipe covers only the 16 mygpt files. Live mode still needs all catalogued snapshots, and some are curated excerpts rather than raw downloads of the linked pages. Once you have the full set, use `python scripts/prepare_local_workspace.py --snapshots /path/to/verified/snapshots --check-only` to verify without installing them.
 
 Restart Streamlit with the same command. Use the [session form](#model-setup) or turn off **使用自己的模型接口** to use the existing file configuration. For the default file configuration, copy `.env.example` to `.env.local` and set your own `DEEPSEEK_API_KEY`. In the live UI, explicitly authorize a bounded session (20 or 40 physical requests) before sending a question. Selecting the interface or setting a key alone does not enable model calls. Optional automatic answer depth additionally requires your own JEV credentials and explicit transmission permission. Failures consume the request budget; transport retries are disabled. The inherited weekday Beijing-time 09:00–12:00 and 14:00–18:00 request restrictions remain in effect.
 
