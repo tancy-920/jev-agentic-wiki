@@ -2,7 +2,8 @@
 
 [Public demo](https://tancy-920.github.io/jev-agentic-wiki/)
 
-A static, provider-free knowledge browser: 35 complete Wiki articles, topic links,
+A static, provider-free knowledge browser: complete Wiki articles from the active
+[article catalog](../knowledge/llm_wiki/manifest.json), topic links,
 10 selected questions and 16 archived answer configurations. There is no live chat,
 login or API-key input. The local Streamlit app retains the live workflow.
 
