@@ -1,0 +1,179 @@
+name: Isolated Windows Edge desktop replay
+on:
+  push:
+    branches: [maintenance/wiki-desktop-edge-ci-20261224]
+    paths: ['.github/workflows/wiki-desktop-edge-check.yml']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dependencies: [documented, streamlit-1.49.0]
+    env:
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ec9de40fc44375dde9f86666ba65dcb8b4c973d8
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fresh documented virtual environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git rev-parse HEAD
+          python -m venv .venv
+          if ('${{ matrix.dependencies }}' -eq 'streamlit-1.49.0') {
+            'streamlit==1.49.0' | Set-Content -Encoding ascii $env:RUNNER_TEMP\wiki-constraint.txt
+            & .\.venv\Scripts\python.exe -m pip install -c "$env:RUNNER_TEMP\wiki-constraint.txt" -e '.[agent,workspace]' playwright
+          } else {
+            & .\.venv\Scripts\python.exe -m pip install -e '.[agent,workspace]' playwright
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.venv\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Replay D07 in the runner's preinstalled Microsoft Edge
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force .desktop-edge-receipt | Out-Null
+          @'
+          import json, os, platform, re, subprocess, sys, time, urllib.request
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import streamlit
+          from playwright.sync_api import sync_playwright, expect
+          from frontend.offline_replay import load_recordings
+          from frontend.demo_catalog import wiki_articles
+          from jev_rag.schema import source_location
+
+          receipt = Path(".desktop-edge-receipt")
+          base = "http://127.0.0.1:8501"
+          record = next(r for r in load_recordings() if r["case_id"] == "D07"
+                        and r["knowledge_mode"] == "llm_wiki_graph")
+          result = record["result"]
+          assert result["answer"] and result["evidence"] and result["mode"] == "OFFLINE_REPLAY"
+          chunk = result["evidence"][0]
+          locator = source_location(text=chunk["text"], source_kind=chunk.get("source_kind"),
+                                    locator=chunk.get("locator"), page=chunk.get("page"))
+          gqa = next(a["title"] for a in wiki_articles() if a["id"] == "gqa")
+          print("Python", sys.version, "Streamlit", streamlit.__version__, "OS", platform.platform(),
+                "ImageOS", os.environ.get("ImageOS"), "ImageVersion", os.environ.get("ImageVersion"))
+          print("Effective Streamlit gatherUsageStats:", streamlit.get_option("browser.gatherUsageStats"))
+          assert streamlit.get_option("browser.gatherUsageStats") is False
+          external, page_errors, local_requests, failed_requests, sockets = [], [], [], [], []
+          def local(url):
+              return urlsplit(url).hostname in {"127.0.0.1", "localhost", "::1"}
+          def route(req):
+              if local(req.request.url):
+                  local_requests.append(req.request.url)
+                  req.continue_()
+              else:
+                  external.append(req.request.url)
+                  req.abort()
+          def fail_if_ui_exception(page):
+              assert not page.get_by_test_id("stException").count(), "Streamlit rendered an exception"
+          with (receipt / "streamlit.log").open("w", encoding="utf-8") as log:
+              server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "frontend/app.py",
+                                        "--server.address", "127.0.0.1", "--server.port", "8501",
+                                        "--server.headless", "true"], stdout=log, stderr=subprocess.STDOUT)
+              try:
+                  for attempt in range(120):
+                      if server.poll() is not None:
+                          raise RuntimeError("Streamlit exited before health check")
+                      try:
+                          with urllib.request.urlopen(base + "/_stcore/health", timeout=2) as res:
+                              if res.status == 200:
+                                  break
+                      except OSError:
+                          time.sleep(1)
+                  else:
+                      raise RuntimeError("Streamlit health timeout")
+                  with sync_playwright() as p:
+                      browser = p.chromium.launch(channel="msedge", headless=True)
+                      print("Microsoft Edge / Chromium version:", browser.version)
+                      ctx = browser.new_context(viewport={"width": 1500, "height": 1050})
+                      ctx.route("**/*", route)
+                      page = ctx.new_page()
+                      page.on("pageerror", lambda err: page_errors.append(str(err)))
+                      page.on("requestfailed", lambda req: failed_requests.append(req.url))
+                      page.on("websocket", lambda ws: sockets.append(ws.url))
+                      page.set_default_timeout(30000)
+                      try:
+                          page.goto(base + "/?mode=simulate", wait_until="domcontentloaded")
+                          page.get_by_role("button", name="浏览全部示例问题 · 10 题 ↗").click()
+                          # Scope the matching heading to its card, then select its button.
+                          card = page.get_by_role("heading", name="KV Cache 显存优化", exact=True).locator(
+                              "xpath=ancestor::*[.//button[normalize-space(.)='选择此问题 →']][1]")
+                          card.get_by_role("button", name="选择此问题 →", exact=True).click()
+                          page.get_by_role("button", name="发送选中问题 →", exact=True).click()
+                          export = page.get_by_text("↓ 导出研究记录", exact=True)
+                          expect(export).to_be_visible(timeout=60000)
+                          fail_if_ui_exception(page)
+                          messages = page.get_by_test_id("stChatMessage")
+                          expect(messages).to_have_count(2)
+                          expect(messages.nth(0)).to_contain_text(record["question"])
+                          expect(messages.nth(1)).to_contain_text("KV Cache", ignore_case=True)
+                          assert len(messages.nth(1).inner_text()) > 100, "answer not rendered"
+                          metric = page.get_by_test_id("stMetric").filter(has_text="本次 API 请求")
+                          expect(metric.get_by_test_id("stMetricValue")).to_have_text("0")
+                          page.get_by_text("运行详情与引用核对", exact=True).click()
+                          expect(page.get_by_test_id("stDataFrame").first).to_be_visible()
+                          fail_if_ui_exception(page)
+                          expander_text = ("引用与完整词条" if result.get("verification_scope")
+                                           == "article_faithfulness_not_original_source_certification"
+                                           else "引用与原文") + f" · {len(result['evidence'])} 条"
+                          page.get_by_text(expander_text, exact=True).click()
+                          expect(page.get_by_text(locator, exact=True)).to_be_visible()
+                          print("Verified rendered D07 reference locator:", locator)
+                          page.screenshot(path=str(receipt / "d07-citation.png"), full_page=True)
+                          page.get_by_role("button", name=gqa + " ↗", exact=True).click()
+                          expect(page.get_by_text("完整 Wiki · " + gqa, exact=True)).to_be_visible()
+                          fail_if_ui_exception(page)
+                          page.screenshot(path=str(receipt / "gqa-navigation.png"), full_page=True)
+                          assert not external, f"Non-loopback browser requests blocked: {external}"
+                          assert not [u for u in sockets if not local(u)], f"Off-origin WebSocket: {sockets}"
+                          assert not page_errors, f"Browser page errors: {page_errors}"
+                          print("PASS: D07 recorded question, answer, current-run zero API metric, details, citation and GQA navigation")
+                      finally:
+                          if not (receipt / "d07-citation.png").exists():
+                              page.screenshot(path=str(receipt / "failure.png"), full_page=True)
+                          stats = dict(local_requests=len(local_requests), external=external,
+                                       failed_requests=failed_requests, page_errors=page_errors, sockets=sockets,
+                                       edge_version=browser.version, streamlit=streamlit.__version__)
+                          (receipt / "browser.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+                          print(json.dumps(stats, ensure_ascii=False))
+                          ctx.close()
+                          browser.close()
+              finally:
+                  server.terminate()
+                  try:
+                      server.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      server.kill()
+                      server.wait()
+          '@ | Set-Content -Encoding utf8 .desktop-edge-receipt\replay_check.py
+          & .\.venv\Scripts\python.exe -m pip freeze | Set-Content -Encoding utf8 .desktop-edge-receipt\requirements.txt
+          # Run from the checkout to test the published entry point and configuration.
+          & .\.venv\Scripts\python.exe -c "exec(compile(open('.desktop-edge-receipt/replay_check.py', encoding='utf-8-sig').read(), 'replay_check.py', 'exec'))"
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content -Tail 60 .desktop-edge-receipt\streamlit.log
+            exit $LASTEXITCODE
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-edge-${{ matrix.dependencies }}
+          path: .desktop-edge-receipt/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
