@@ -7,6 +7,7 @@ No .env, live logs, private configuration, backend or model weights are exported
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -32,20 +33,51 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def wiki_version(source, articles_by_filename):
+    """Compare the archived article hash with a verified current article.
+
+    Only resolve allowlisted catalog filenames and expose validated digests.
+    A missing or malformed digest is unknown, not evidence of a match.
+    """
+    if source.get("source_kind") != "wiki_article":
+        return None
+    locator = source.get("locator")
+    current = articles_by_filename.get(locator) if isinstance(locator, str) else None
+    if current is not None and source.get("source_id") != "wiki-article:" + current["id"]:
+        current = None
+
+    def valid_sha(value):
+        return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else None
+
+    archived_sha = valid_sha(source.get("source_sha256"))
+    current_sha = valid_sha(current.get("sha256")) if current is not None else None
+    status = "unknown"
+    if archived_sha and current_sha:
+        status = "matching" if archived_sha == current_sha else "changed"
+    return {"article_id": current["id"] if current is not None else None,
+            "archived_sha256": archived_sha, "current_sha256": current_sha, "status": status}
+
+
 def make_catalog():
+    articles = wiki_articles()
+    articles_by_filename = {a["id"] + ".md": a for a in articles}
     recordings = []
     for row in featured_recordings(load_recordings()):
         result = row["result"]
         article = result.get("verification_scope") == "article_faithfulness_not_original_source_certification"
         evidence = []
         for source in result.get("evidence", []):
-            evidence.append({
+            item = {
                 "title": article_title(source["title"]) if article else source["title"],
                 "text": article_text(source["text"]) if article else source["text"],
                 "section": "" if article else source.get("section", ""),
                 "page": source.get("page"), "locator": source.get("locator"),
                 "kind": source.get("source_kind", "pdf"),
-            })
+            }
+            version = wiki_version(source, articles_by_filename)
+            if version is not None:
+                item["wiki_version"] = version
+            evidence.append(item)
         provenance = result.get("replay_provenance", {})
         # Strict field allowlist. No original request bodies, environment, keys,
         # local filesystem paths or provider wire data can enter the export.
@@ -64,7 +96,7 @@ def make_catalog():
             "source_sha256": provenance.get("source_sha256"),
             "scope": "完整词条" if article else "原文资料",
         })
-    return {"schema": 1, "modes": MODES, "recordings": recordings, "articles": wiki_articles()}
+    return {"schema": 1, "modes": MODES, "recordings": recordings, "articles": articles}
 
 
 def source_hashes():

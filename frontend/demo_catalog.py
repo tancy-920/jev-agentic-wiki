@@ -57,6 +57,7 @@ def wiki_articles(*, workspace=None):
             raise ValueError("Article checksum changed")
         articles.append(dict(id=identifier, title=entry["title"], aliases=entry["aliases"],
                              related=entry["related"], review_status=entry.get("review_status"),
+                             sha256=entry["sha256"],
                              text=article_text(raw.decode("utf-8"))))
     valid = {a["id"] for a in articles}
     if any(r not in valid for a in articles for r in a["related"]):

@@ -112,20 +112,38 @@ function panel(label) {
   const details = el("details", "record-panel"), summary = el("summary", "", label), body = el("div", "panel-body");
   details.append(summary, body); return { details, body };
 }
+function wikiVersionLabel(version) {
+  if (version?.status === "changed") return "历史回放引用 · 词条已更新（版本指纹不同）";
+  if (version?.status === "matching") return "历史回放引用 · 与当前词条版本一致";
+  return "历史回放引用 · 词条版本无法确认";
+}
+function sourceLocation(source) {
+  return typeof source.locator === "string" ? source.locator : source.page != null ? `第 ${source.page} 页 · ${source.section}` : source.section;
+}
 function renderEvidence(record, host) {
   if (!record.evidence.length) return;
   const { details, body } = panel(`引用与${record.scope === "完整词条" ? "完整词条" : "原文"} · ${record.evidence.length} 条`);
   const select = el("select"), label = el("label", "", "选择参考资料"), location = el("p", "source-location"), text = el("div", "source-text");
+  const versionNotice = el("div", "source-version");
   select.id = "evidence-" + crypto.randomUUID(); label.htmlFor = select.id;
   select.append(...record.evidence.map((item, i) => new Option(`${i + 1}. ${item.title}`, String(i))));
   function show() {
     const source = record.evidence[Number(select.value)];
-    const locator = source.locator;
-    location.textContent = typeof locator === "string" ? locator : source.page != null ? `第 ${source.page} 页 · ${source.section}` : source.section;
+    location.textContent = sourceLocation(source);
+    versionNotice.replaceChildren();
+    if (source.kind === "wiki_article") {
+      const version = source.wiki_version;
+      versionNotice.append(el("p", "hint citation-version-status", wikiVersionLabel(version)));
+      if (version?.article_id) {
+        const link = el("button", "wiki-chip", "查看当前词条 · 延伸阅读");
+        link.append(icon("arrow")); link.addEventListener("click", () => openWiki(version.article_id));
+        versionNotice.append(link);
+      }
+    }
     // Source text stays literal, matching the local demo's faithful evidence view.
     text.textContent = source.text;
   }
-  select.addEventListener("change", show); body.append(label, select, location, text); show(); host.append(details);
+  select.addEventListener("change", show); body.append(label, select, location, versionNotice, text); show(); host.append(details);
 }
 function renderRun(record, host) {
   const { details, body } = panel("运行详情与引用核对"), grid = el("div", "details-grid");
@@ -146,7 +164,16 @@ function renderRun(record, host) {
   }
 }
 function exportRecord(record) {
-  const sources = record.evidence.map((e, i) => `### ${i + 1}. ${e.title}\n\n${e.text}`).join("\n\n");
+  const sources = record.evidence.map((e, i) => {
+    const metadata = [];
+    if (sourceLocation(e)) metadata.push("出处：" + sourceLocation(e));
+    if (e.kind === "wiki_article") {
+      metadata.push(wikiVersionLabel(e.wiki_version));
+      metadata.push("历史引用词条 SHA-256：" + (e.wiki_version?.archived_sha256 || "未记录"));
+      metadata.push("当前词条 SHA-256：" + (e.wiki_version?.current_sha256 || "未确认"));
+    }
+    return `### ${i + 1}. ${e.title}\n\n${metadata.join("\n\n")}${metadata.length ? "\n\n" : ""}${e.text}`;
+  }).join("\n\n");
   const text = `# ${record.question}\n\n${record.answer}\n\n## 参考资料\n\n${sources}\n\n---\n离线历史回放，本次API 0次。\n历史记录SHA-256: ${record.source_sha256}\n`;
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" })), link = el("a");
   link.href = url; link.download = "jev-research.md"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -166,7 +193,7 @@ function renderMessages() {
     });
     download.addEventListener("click", () => exportRecord(record)); actions.append(copy, download); item.append(actions);
     renderEvidence(record, item); renderRun(record, item);
-    const related = el("section", "related-wiki"); related.append(el("h3", "", "继续探索相关 Wiki"));
+    const related = el("section", "related-wiki"); related.append(el("h3", "", "继续探索当前 Wiki"));
     for (const id of record.wiki_ids) {
       const article = catalog.articles.find(a => a.id === id); if (!article) continue;
       const link = el("button", "wiki-chip", article.title);
@@ -208,6 +235,7 @@ function showArticle(article) {
   const status = article.review_status === "AI_SOURCE_GROUNDED_DRAFT"
     ? "AI 整理词条 · 未逐项人工核验，非论文原文" : "词条核验状态未明确记录";
   body.prepend(el("p", "hint article-review-status", status));
+  body.prepend(el("p", "hint article-reading-status", "当前词条 · 延伸阅读"));
   const graph = $("#wiki-graph"); graph.replaceChildren(el("h2", "", "关联图谱"), el("p", "hint", "连线表示词条间的阅读关联；点击节点继续探索。"));
   const map = el("div", "graph-map"), hub = el("div", "graph-hub", article.title), nodes = el("div", "graph-neighbors");
   map.append(hub, nodes);

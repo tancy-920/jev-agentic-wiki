@@ -79,7 +79,58 @@ def test_real_manifest_graph_and_reading_entries_are_exported():
     manifest = json.loads((ROOT / "knowledge/llm_wiki/manifest.json").read_text(encoding="utf-8"))
     statuses = {entry["article_id"]: entry["review_status"] for entry in manifest["articles"]}
     assert {a["id"]: a["review_status"] for a in catalog["articles"]} == statuses
-    assert all(set(a) == {"id", "title", "aliases", "related", "text", "review_status"} for a in catalog["articles"])
+    assert all(set(a) == {"id", "title", "aliases", "related", "text", "review_status", "sha256"} for a in catalog["articles"])
+
+
+def test_archived_article_versions_are_compared_without_changing_evidence():
+    from collections import Counter
+    from frontend.citation_display import article_text
+    from scripts.build_static_demo import ROOT
+
+    raw = featured_recordings(load_recordings())
+    catalog = make_catalog()
+    statuses = Counter()
+    for original, exported in zip(raw, catalog["recordings"], strict=True):
+        original_result = original["result"]
+        for source, item in zip(original_result["evidence"], exported["evidence"], strict=True):
+            if source.get("source_kind") != "wiki_article":
+                assert "wiki_version" not in item
+                continue
+            version = item["wiki_version"]
+            assert item["locator"] == source["locator"]
+            assert item["text"] == article_text(source["text"])
+            assert version["archived_sha256"] == source["source_sha256"]
+            current = (ROOT / "knowledge/llm_wiki" / item["locator"]).read_bytes()
+            import hashlib
+            assert version["current_sha256"] == hashlib.sha256(current).hexdigest()
+            statuses[version["status"]] += 1
+    assert statuses == {"changed": 8, "matching": 9}
+    d07 = next(r for r in catalog["recordings"] if r["id"] == "D07-llm_wiki_graph")
+    assert d07["evidence"][0]["wiki_version"]["status"] == "changed"
+    assert d07["evidence"][1]["locator"] == "paged-kv.md"
+    assert d07["evidence"][1]["wiki_version"]["status"] == "matching"
+
+
+def test_article_version_missing_or_invalid_metadata_is_unknown():
+    from scripts.build_static_demo import wiki_version
+
+    current = {"id": "sample", "sha256": "a" * 64}
+    articles = {"sample.md": current}
+    source = {"source_kind": "wiki_article", "source_id": "wiki-article:sample",
+              "locator": "sample.md", "source_sha256": "a" * 64}
+    assert wiki_version(source, articles)["status"] == "matching"
+    assert wiki_version({**source, "source_sha256": "b" * 64}, articles)["status"] == "changed"
+    for value in (None, "", "a" * 63, "x" * 64, ["a"]):
+        version = wiki_version({**source, "source_sha256": value}, articles)
+        assert version["status"] == "unknown"
+        assert version["archived_sha256"] is None
+    for locator in ("../sample.md", "missing.md", None, ["sample.md"]):
+        version = wiki_version({**source, "locator": locator}, articles)
+        assert version["status"] == "unknown"
+        assert version["article_id"] is None
+    assert wiki_version({**source, "source_id": "wiki-article:other"}, articles)["status"] == "unknown"
+    assert wiki_version(source, {"sample.md": {**current, "sha256": None}})["status"] == "unknown"
+    assert wiki_version({**source, "source_kind": "pdf"}, articles) is None
 
 
 def test_wiki_identity_and_dedicated_full_question_collection():
