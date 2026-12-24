@@ -57,6 +57,15 @@ jobs:
           from jev_rag.schema import source_location
 
           receipt = Path(".desktop-edge-receipt")
+          # Apply exactly one local favicon experiment to this disposable pinned checkout.
+          app = Path("frontend/app.py")
+          before = app.read_bytes()
+          original = b'page_icon=":material/menu_book:"'
+          candidate = 'page_icon="📖"'.encode("utf-8")
+          assert before.count(original) == 1, "unexpected app favicon source"
+          app.write_bytes(before.replace(original, candidate, 1))
+          print("Scratch-only variant: ec9de40 + literal inline book emoji favicon")
+          subprocess.run(["git", "diff", "--", "frontend/app.py"], check=True)
           base = "http://127.0.0.1:8501"
           record = next(r for r in load_recordings() if r["case_id"] == "D07"
                         and r["knowledge_mode"] == "llm_wiki_graph")
@@ -111,10 +120,11 @@ jobs:
                       try:
                           page.goto(base + "/?mode=simulate", wait_until="domcontentloaded")
                           page.get_by_role("button", name="浏览全部示例问题 · 10 题 ↗").click()
-                          # Scope the matching heading to its card, then select its button.
-                          card = page.get_by_role("heading", name="KV Cache 显存优化", exact=True).locator(
-                              "xpath=ancestor::*[.//button[normalize-space(.)='选择此问题 →']][1]")
-                          card.get_by_role("button", name="选择此问题 →", exact=True).click()
+                          # Select the unique widget identified by the app's D07 key.
+                          card_button = page.locator(".st-key-offline_card_D07").get_by_role(
+                              "button", name="选择此问题 →", exact=True)
+                          expect(card_button).to_have_count(1)
+                          card_button.click()
                           page.get_by_role("button", name="发送选中问题 →", exact=True).click()
                           export = page.get_by_text("↓ 导出研究记录", exact=True)
                           expect(export).to_be_visible(timeout=60000)
@@ -132,20 +142,27 @@ jobs:
                           expander_text = ("引用与完整词条" if result.get("verification_scope")
                                            == "article_faithfulness_not_original_source_certification"
                                            else "引用与原文") + f" · {len(result['evidence'])} 条"
-                          page.get_by_text(expander_text, exact=True).click()
-                          expect(page.get_by_text(locator, exact=True)).to_be_visible()
+                          citation = page.get_by_test_id("stExpander").filter(
+                              has=page.get_by_text(expander_text, exact=True))
+                          expect(citation).to_have_count(1)
+                          citation.get_by_text(expander_text, exact=True).click()
+                          expect(citation.get_by_test_id("stExpanderDetails").get_by_text(
+                              locator, exact=True)).to_be_visible()
                           print("Verified rendered D07 reference locator:", locator)
                           page.screenshot(path=str(receipt / "d07-citation.png"), full_page=True)
                           page.get_by_role("button", name=gqa + " ↗", exact=True).click()
                           expect(page.get_by_text("完整 Wiki · " + gqa, exact=True)).to_be_visible()
                           fail_if_ui_exception(page)
                           page.screenshot(path=str(receipt / "gqa-navigation.png"), full_page=True)
+                          page.wait_for_function("""() => [...document.querySelectorAll('link[rel~="icon"]')]
+                              .some(link => link.href.startsWith("data:image/svg+xml"))""")
+                          print("Verified inline SVG favicon")
                           assert not external, f"Non-loopback browser requests blocked: {external}"
                           assert not [u for u in sockets if not local(u)], f"Off-origin WebSocket: {sockets}"
                           assert not page_errors, f"Browser page errors: {page_errors}"
-                          print("PASS: D07 recorded question, answer, current-run zero API metric, details, citation and GQA navigation")
+                          print("PASS: D07 recorded question, answer, current-run zero API metric, details, citation, GQA navigation and inline favicon")
                       finally:
-                          if not (receipt / "d07-citation.png").exists():
+                          if not (receipt / "gqa-navigation.png").exists():
                               page.screenshot(path=str(receipt / "failure.png"), full_page=True)
                           stats = dict(local_requests=len(local_requests), external=external,
                                        failed_requests=failed_requests, page_errors=page_errors, sockets=sockets,
