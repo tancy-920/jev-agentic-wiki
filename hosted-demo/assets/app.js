@@ -203,7 +203,11 @@ async function send(record) {
 }
 function showArticle(article) {
   $("#article-list").querySelectorAll("button").forEach(b => b.classList.toggle("selected", b.dataset.article === article.id));
-  markdown($("#article-body"), article.text);
+  const body = $("#article-body");
+  markdown(body, article.text);
+  const status = article.review_status === "AI_SOURCE_GROUNDED_DRAFT"
+    ? "AI 整理词条 · 未逐项人工核验，非论文原文" : "词条核验状态未明确记录";
+  body.prepend(el("p", "hint article-review-status", status));
   const graph = $("#wiki-graph"); graph.replaceChildren(el("h2", "", "关联图谱"), el("p", "hint", "连线表示词条间的阅读关联；点击节点继续探索。"));
   const map = el("div", "graph-map"), hub = el("div", "graph-hub", article.title), nodes = el("div", "graph-neighbors");
   map.append(hub, nodes);

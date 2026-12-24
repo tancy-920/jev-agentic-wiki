@@ -75,6 +75,11 @@ def test_real_manifest_graph_and_reading_entries_are_exported():
     assert all(identifier in by_id for ids in CASE_TOPICS.values() for identifier in ids)
     assert all(r["wiki_ids"] for r in catalog["recordings"])
     assert all(a["aliases"] and isinstance(a["related"], list) for a in catalog["articles"])
+    from scripts.build_static_demo import ROOT
+    manifest = json.loads((ROOT / "knowledge/llm_wiki/manifest.json").read_text(encoding="utf-8"))
+    statuses = {entry["article_id"]: entry["review_status"] for entry in manifest["articles"]}
+    assert {a["id"]: a["review_status"] for a in catalog["articles"]} == statuses
+    assert all(set(a) == {"id", "title", "aliases", "related", "text", "review_status"} for a in catalog["articles"])
 
 
 def test_wiki_identity_and_dedicated_full_question_collection():

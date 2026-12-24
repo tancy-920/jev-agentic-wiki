@@ -56,7 +56,8 @@ def wiki_articles(*, workspace=None):
         if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
             raise ValueError("Article checksum changed")
         articles.append(dict(id=identifier, title=entry["title"], aliases=entry["aliases"],
-                             related=entry["related"], text=article_text(raw.decode("utf-8"))))
+                             related=entry["related"], review_status=entry.get("review_status"),
+                             text=article_text(raw.decode("utf-8"))))
     valid = {a["id"] for a in articles}
     if any(r not in valid for a in articles for r in a["related"]):
         raise ValueError("Unknown graph destination")
