@@ -1,0 +1,82 @@
+name: Wiki review status browser verification
+on:
+  push:
+    branches: [maintenance/wiki-review-browser-ci-20261224]
+    paths: ['.github/workflows/wiki-review-browser-check.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix hosted-demo ci --ignore-scripts
+      - run: python scripts/build_static_demo.py
+      - run: python scripts/build_static_demo.py --check
+      - run: python -m pip install pytest playwright==1.62.0
+      - run: python -m pytest tests/test_static_demo.py -q
+      - run: python -m playwright install --with-deps chromium --only-shell
+      - name: Verify offline reading and evidence in Chromium
+        run: |
+          python - <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          from threading import Thread
+          from urllib.request import build_opener, ProxyHandler
+          from urllib.parse import urlsplit
+          import os,json
+          from playwright.sync_api import sync_playwright, expect
+          
+          root=Path('hosted-demo/dist').resolve()
+          class Handler(SimpleHTTPRequestHandler):
+              def log_message(self, *_): pass
+          server=ThreadingHTTPServer(('127.0.0.1', 0),partial(Handler,directory=str(root)))
+          thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          assert build_opener(ProxyHandler({})).open(origin+'/').status==200
+          print('Loopback server ready',flush=True)
+          try:
+              with sync_playwright() as p:
+                  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server'])
+                  context=browser.new_context(viewport={'width':1280,'height':900}, reduced_motion='reduce')
+                  page=context.new_page(); errs=[]; outside=[]; failed=[]; requests=[]
+                  page.on('pageerror',lambda exc:errs.append(str(exc)))
+                  page.on('requestfailed',lambda req:failed.append([req.url,req.failure]))
+                  def route(r):
+                      url=r.request.url; s=urlsplit(url)
+                      if s.scheme in ('http','https'):
+                          requests.append(url)
+                          if f'{s.scheme}://{s.netloc}'!=origin:
+                              outside.append(url); return r.abort()
+                      r.continue_()
+                  context.route('**/*',route)
+                  page.goto(origin+'/#examples',wait_until='networkidle'); page.locator('.example-card').filter(has_text='KV Cache 显存优化').click()
+                  expect(page.locator('#messages .answer-bubble')).to_be_visible()
+                  evidence=page.locator('#messages .record-panel').filter(has=page.locator('summary').filter(has_text='引用与')).first
+                  evidence.locator('summary').click();expect(evidence.locator('.source-location')).to_be_visible();expect(evidence.locator('select option').first).not_to_have_text('')
+                  assert evidence.locator('.source-text').inner_text().strip()
+                  expect(page.locator('#messages .article-review-status')).to_have_count(0)
+                  page.locator('#messages .wiki-chip').filter(has_text='KV Cache 增量解码').click()
+                  badge=page.locator('#article-body .article-review-status');expect(badge).to_have_count(1);expect(badge).to_contain_text('未逐项人工核验');expect(page.locator('#article-body h1')).to_contain_text('KV Cache')
+                  page.locator('.graph-node').filter(has_text='GQA 分组查询注意力').click();expect(badge).to_have_count(1);expect(badge).to_contain_text('未逐项人工核验');expect(page.locator('#article-body h1')).to_contain_text('GQA')
+                  page.locator('#wiki-search').fill('__not_a_real_article__');expect(badge).to_have_count(0);expect(page.locator('#article-body')).to_contain_text('暂无匹配词条'); page.locator('#wiki-search').fill('GQA');expect(badge).to_have_count(1);expect(page.locator('#article-body h1')).to_contain_text('GQA')
+                  badge.scroll_into_view_if_needed(); page.wait_for_load_state('networkidle');page.screenshot(path='article-review-status-browser-test.png')
+                  assert not outside,outside;assert not errs,errs;assert not failed,failed
+                  print(json.dumps({'chromium':browser.version,'requests':len(requests),'off_origin_requests':outside,'page_errors':errs,'failed_requests':failed,'wiki_badge':badge.inner_text(),'evidence_visible':True,'result':'PASS'},ensure_ascii=False));context.close();browser.close()
+          finally:
+              server.shutdown();server.server_close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: wiki-review-status-browser-proof
+          path: article-review-status-browser-test.png
+          retention-days: 7
